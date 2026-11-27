@@ -2645,7 +2645,7 @@ function gmcp_items()
     end
     if item == "some gold sovereigns" and #snd.items[item] &gt;= 1 then
       table.insert(snd.gathering, "sovereigns")
-    elseif string.find(item, "shrine") or string.find(item, "arbor") or string.find(item, "minnowcatcher") or string.find(item, "totem") or string.find(item, "monument") or string.find(item, "altar") then
+    elseif string.find(item, "shrine") or string.find(item, "totem") or string.find(item, "monument") or string.find(item, "altar") then
       -- Make sure tables actually exist.
       shrine_list[item] = shrine_list[item] or {}
       -- Get some basic data.
@@ -2857,8 +2857,8 @@ snd.registerEvent("SunderGMCPRoomAddPlayer", "gmcp.Room.AddPlayer", gmcp_people_
     end
   end
   
-  if snd.class == "Alchemist" or snd.class == "Shaman" then
-    if snd.toggles.generics then
+  if snd.class == "Alchemist" or snd.class == "Shaman" or snd.class == "Luminary" then
+    if snd.toggles.generics and snd.toggles.fasthunt then
       snd.toggle("generics")
     end
   else
@@ -3321,9 +3321,9 @@ function snd.do_queue()
           expandAlias("f")
 	      elseif snd.cureset == "bard" and snd.bashing.target == "ironcollar" then
 		      send("remove ironcollar")
-        elseif snd.not_aff("stun") and ((tonumber(gmcp.Char.Vitals.hp) &lt; 1350 or tonumber(snd.esthealth) &lt; 1350) and gmcp.Char.Vitals.hp ~= "0" and (tonumber(gmcp.Char.Vitals.mp) &gt; 3000 and tonumber(snd.estmana) &gt; 3000) and snd.not_aff("blackout") and snd.not_aff("asleep")) then
+        elseif snd.not_aff("stun") and ((tonumber(gmcp.Char.Vitals.hp) &lt; 1350 or tonumber(snd.esthealth) &lt; 1350) and (tonumber(gmcp.Char.Vitals.mp) &gt; 3000 and tonumber(snd.estmana) &gt; 3000) and snd.not_aff("blackout") and snd.not_aff("asleep")) then
           send(snd.endgamehealth)
-        elseif hp &lt;= 30 and snd.balance.crystal then
+        elseif hp &lt;= 35 and snd.balance.crystal then
           send("touch crystal")
         end
       end
@@ -9265,7 +9265,6 @@ local specialExits = {
   { from = 15985, to = 26572, command = [=[worm warp]=],                                                                                    locked = false, weight = 30 },
   { from = 15867, to = 9968, command = [=[worm warp]=],                                                                                    locked = false, weight = 30 },
   { from = 15810, to = 32932, command = [=[worm warp]=],                                                                                    locked = false, weight = 30 },
-  { from = 19621, to = 26633, command = [=[worm warp]=],                                                                                    locked = false, weight = 30 },
   { from = 11130, to = 1648, command = [=[worm warp]=],                                                                                    locked = false, weight = 30 },
   { from = 16599, to = 9972, command = [=[worm warp]=],                                                                                    locked = false, weight = 30 },
   { from = 16600, to = 26590, command = [=[worm warp]=],                                                                                    locked = false, weight = 30 },
@@ -9394,7 +9393,6 @@ local specialExits = {
   { from = 26623, to = 36824, command = [=[worm warp]=],                                                                                    locked = false, weight = 30 },
   { from = 26622, to = 1231, command = [=[worm warp]=],                                                                                    locked = false, weight = 30 },
   { from = 26621, to = 1298, command = [=[worm warp]=],                                                                                    locked = false, weight = 30 },
-  { from = 26620, to = 19621, command = [=[worm warp]=],                                                                                    locked = false, weight = 30 },
   { from = 26563, to = 38090, command = [=[worm warp]=],                                                                                    locked = false, weight = 30 },
   { from = 26562, to = 5467, command = [=[worm warp]=],                                                                                    locked = false, weight = 30 },
   { from = 26567, to = 3553, command = [=[worm warp]=],                                                                                    locked = false, weight = 30 },
@@ -10599,460 +10597,6 @@ function split_string(str)
   return temp_list
 end
 </script>
-							<eventHandlerList />
-						</Script>
-					</ScriptGroup>
-				</ScriptGroup>
-				<ScriptGroup isActive="yes" isFolder="yes">
-					<name>Persuasion Helper v2.2</name>
-					<packageName>Persuasion Helper v2.2</packageName>
-					<script></script>
-					<eventHandlerList />
-					<ScriptGroup isActive="yes" isFolder="yes">
-						<name>Persuasion Helper</name>
-						<packageName>Persuasion Helper</packageName>
-						<script></script>
-						<eventHandlerList />
-						<Script isActive="yes" isFolder="no">
-							<name>Persuasion</name>
-							<packageName></packageName>
-							<script>Persuasion = Persuasion or {}
-
-Persuasion.Last = {
-   Type = "",
-   Count = 0,
-}
-
-Persuasion.Evidence = {}
-
-Persuasion.Reason = Persuasion.Reason or false
-Persuasion.Analogy = false
-Persuasion.RecMorality = false
-
-Persuasion.Current_Appeals = {}
-
-Persuasion.Boon = ""
-Persuasion.Bane = ""
-
-Persuasion.Target_Max_Resolve = nil
-Persuasion.Target_Current_Resolve = nil
-
-Persuasion.Tirade = false
-
--- non-functioning, idk how tirades work
-Persuasion.Tirade_Tried = {
-  Pathos = false,
-  Ethos = false,
-  Logos = false,
-}
-
-Persuasion.Attacks = {
-   ["Authority"] = {
-      Type = "Ethos",
-      Blurb = "15% Enemy Damage Debuff for 9s",
-      Reason = "15% Enemy Damage Debuff for 12s",
-   },
-   ["Morality"] = {
-      Type = "Ethos",
-      Blurb = "Draw 2 appeals next turn",
-      Reason = "Draw 2 appeals next turn, they get 25% lower cost",
-   },
-   ["Reputation"] = {
-      Type = "Ethos",
-      Blurb = "Gain 1 Influence stack (+5% dmg/stack, Max 5)",
-      Reason = "Gain 2 Influence stack (+5% dmg/stack, Max 5",
-   },
-   ["Tradition"] = {
-      Type = "Ethos",
-      Blurb = "High damage, Clear debuffs",
-      Reason = "High damage, Clear debuffs, Aff Immune 5s",
-   },
-   ["Evidence"] = {
-      Type = "Logos",
-      Blurb = "Next Appeal-Type applies Vuln to that type",
-      Reason = "Next Appeal-Type applies Vuln to that type and another random",
-   },
-   ["Reason"] = {
-      Type = "Logos",
-      Blurb = "Add extra effect to next appeal",
-      Reason = "You're already Reasonable!",
-   },
-   ["Analogy"] = {
-      Type = "Logos",
-      Blurb = "Next Appeal buffed if Ethos/Pathos, debuffed if Logos",
-      Reason = "Next Appeal extra buffed if Ethos/Pathos, no Logos debuff" 
-   },
-   ["Causality"] = {
-      Type = "Logos",
-      Blurb = "Next 2 Appeals will CRIT",
-      Reason = "Next 2 Appeals will CRIT, Scry next Appeal",
-   },
-   ["Intimidation"] = {
-      Type = "Pathos",
-      Blurb = "No Affs from enemy's next counterarguement",
-      Reason = "No Affs from next 2 enemy counterarguements",
-   },
-   ["Reassurance"] = {
-      Type = "Pathos",
-      Blurb = "Low Damage, Recover 10% Acumen",
-      Reason = "Low Damage, Recover 15% Acumen over 10s",
-   },
-   ["Inspiration"] = {
-      Type = "Pathos",
-      Blurb = "Lowers Cost of Next Appeal",
-      Reason = "Lowers Cost and EQ of Next Appeal",
-   },
-   ["Provocation"] = {
-      Type = "Pathos",
-      Blurb = "High Damage, but next counterarguement either 2x or 0x damage",
-      Reason = "High Dmg, next counter 2x or 0x. If 2x, recover 25% Acumen, if 0x buff next appeal",
-   },
-   ["Persuade"] = {
-      Type = "None",
-   },
-}
-
-Persuasion.Affs = {
-  conflicted = false,
-  confounded = false,
-  engrossed = false,
-  entrenched = false,
-  fatigued = false,
-  pressured = false,
-}
-
-Persuasion.Draw_My_Resolve_bar = function()
-  local ret = "&lt;ivory&gt;    ["
-  local tenner = tonumber(gmcp.Char.Vitals.maxacu)/10
-  local bars = math.floor(tonumber(gmcp.Char.Vitals.acu)/tenner)
-  local dashes = 10-bars
-  local percentage = math.floor((tonumber(gmcp.Char.Vitals.acu)/tonumber(gmcp.Char.Vitals.maxacu))*100)
-  if percentage == 100 then
-    bars = 10
-    dashes = 0
-  end
-  percentage = "&lt;gold&gt;("..percentage.."%)"
-  for x=0, bars do
-    ret = ret.."&lt;green&gt;|"
-  end
-  if dashes &gt;0 then
-    for y=0, dashes do
-      ret = ret.."&lt;red&gt;-"
-    end
-  end
-  ret = ret.."&lt;ivory&gt;] "..percentage
-  return ret
-end
-Persuasion.Draw_Resolve_Bar = function()
-  local ret = "&lt;ivory&gt;["
-  local tenner = Persuasion.Target_Max_Resolve/10
-  local bars = math.floor(Persuasion.Target_Current_Resolve/tenner)
-  local dashes = 10-bars
-  local percentage = math.floor((Persuasion.Target_Current_Resolve/Persuasion.Target_Max_Resolve)*100)
-  if percentage == 100 then
-    bars = 10
-    dashes = 0
-  end
-  percentage = "&lt;gold&gt;("..percentage.."%)"
-  for x=0, bars do
-    ret = ret.."&lt;green&gt;|"
-  end
-  if dashes &gt;0 then
-    for y=0, dashes do
-      ret = ret.."&lt;red&gt;-"
-    end
-  end
-  ret = ret.."&lt;ivory&gt;] "..percentage
-  return ret
-end
-
-Persuasion.Reset = function()
-  for k,v in pairs(Persuasion.Affs) do
-    Persuasion.Affs[k] = false
-  end
-  Persuasion.Last.Type = "None"
-  Persuasion.Last.Count = 0
-  Persuasion.Boon = ""
-  Persuasion.Bane = ""
-  Persuasion.Target_Max_Resolve = nil
-  Persuasion.Target_Current_Resolve = nil
-  Persuasion.Current_Appeals = {}
-  disableTrigger("Persuasion Prompt")
-  disableTrigger("Persuasion Re-Draw")
-  disableAlias("Lost Track")
-end</script>
-							<eventHandlerList />
-						</Script>
-						<Script isActive="yes" isFolder="no">
-							<name>Calculating Best Strategy</name>
-							<packageName></packageName>
-							<script>--Change these slightly to match your stats.
---If a stat (or stats) is your highest, make it 1.
---Otherwise make it slightly lower than 1.
---I just went with 5% for lower ones.
-
-PersuasionCalcDefaults = {
-  --Ethos (Wisdom)
-  Morality = 0.95,
-  Authority = 0.95,
-  Reputation = 0.95,
-  Tradition = 0.95,
-  
-  --Logos (Intelligence)
-  Reason = 1,
-  Evidence = 1,
-  Analogy = 1,
-  Causality = 1,
-  
-  --Pathos (Strength)
-  Reassurance = 1,
-  Intimidation = 1,
-  Inspiration = 1,
-  Provocation = 1,
-}
-
-function PersuasionCalcAdjust(boon, bane)
-  --Reset values to defaults.
-  PersuasionCalcs = table.deepcopy(PersuasionCalcDefaults)
-  for appeal, value in pairs(PersuasionCalcs) do
-    --Increase its value if it's a boon.
-    if Persuasion.Attacks[appeal].Type == boon:title() then
-      PersuasionCalcs[appeal] = 1.5
-    --Lower its value if it's a malus.
-    elseif Persuasion.Attacks[appeal].Type == bane:title() then
-      PersuasionCalcs[appeal] = 0.75
-    end
-  end
-  --For safety we're gonna set provocation lower. Negative effect is painful.
-  PersuasionCalcs.Provocation = PersuasionCalcs.Provocation * 0.8
-  --Reputation will get a slight buff too.
-  PersuasionCalcs.Reputation = PersuasionCalcs.Reputation * 1.1
-end
-
-function PersuasionCalcsDetermine()
-  --Get our acumen as a percentage.
-  local perAcu = math.floor((tonumber(gmcp.Char.Vitals.acu)/tonumber(gmcp.Char.Vitals.maxacu))*100)
-  local enemyAcu = math.floor((Persuasion.Target_Current_Resolve/Persuasion.Target_Max_Resolve)*100)
-  
-  Persuasion.RecMorality = PersuasionMoralityCheck()
-  --Create the basic table.
-  local PersuasionOptions = {}
-  --Check current appeals and add their values to be tested.
-  for _, appeal in pairs(Persuasion.Current_Appeals) do
-    PersuasionOptions[appeal:title()] = PersuasionCalcs[appeal:title()]
-    --Adjust if they have a vulnerability to the appeal type. (10% weighting should suffice)
-    if table.contains(Persuasion.Evidence, Persuasion.Attacks[appeal:title()].Type) then
-      PersuasionOptions[appeal:title()] = PersuasionOptions[appeal:title()] * 1.2
-    end
-    
-    --Check for Reassurance, if we're below 60% acument.
-    if appeal:title() == "Reassurance" and perAcu &lt;= 60 then
-      --Smaller buff if it's baned.
-      if Persuasion.Bane == "Pathos" then
-        PersuasionOptions[appeal:title()] = PersuasionOptions[appeal:title()] * 1.1
-      elseif Persuasion.Boon == "Pathos" then
-        PersuasionOptions[appeal:title()] = PersuasionOptions[appeal:title()] * 1.25
-      end
-    end
-    
-    --Buff inspiration whenever Reason is active.
-    if appeal:title() == "Inspiration" and Persuasion.Reason then
-      PersuasionOptions[appeal:title()] = PersuasionOptions[appeal:title()] * 1.25
-    end
-    
-    if appeal:title() == "Morality" and Persuasion.RecMorality then
-      PersuasionOptions[appeal:title()] = PersuasionOptions[appeal:title()] * 1.15
-    end
-    
-    --Check Intimidation status.
-    if appeal:title() == "Intimidation" and perAcu &lt;= 55 then
-      --Small buff if Pathos is active. More buff if Reason is active.
-      if Persuasion.Reason then
-        PersuasionOptions[appeal:title()] = PersuasionOptions[appeal:title()] * 1.2
-      elseif Persuasion.Boon == "Pathos" then
-        PersuasionOptions[appeal:title()] = PersuasionOptions[appeal:title()] * 1.1
-      end
-    end
-    
-    --Buff Reason, with a bigger buff if Logos is booned.
-    if appeal:title() == "Reason" and not Persuasion.Reason then
-      if Persuasion.Boon == "Logos" then
-        PersuasionOptions[appeal:title()] = PersuasionOptions[appeal:title()] * 1.25
-      else
-        PersuasionOptions[appeal:title()] = PersuasionOptions[appeal:title()] * 1.05
-      end
-    end
-
-    --Buff provocation if they're low on acumen.
-    if appeal:title() == "Provocation" and enemyAcu &lt;= 15 then
-      PersuasionOptions[appeal:title()] = PersuasionOptions[appeal:title()] * 1.25
-    end
-
-    
-    --Adjust now for Analogy tracking, it has the biggest buff.
-    if Persuasion.Analogy then
-      if Persuasion.Attacks[appeal:title()].Type ~= "Logos" then
-        PersuasionOptions[appeal:title()] = PersuasionOptions[appeal:title()] * 1.37
-        --Debuffed if it is Logos.
-      else
-        PersuasionOptions[appeal:title()] = PersuasionOptions[appeal:title()] * 0.65
-      end
-    end
-    
-    
-    --If we have conflicted aff, massively lower same type appeals.
-    if Persuasion.Affs.conflicted and Persuasion.Attacks[appeal:title()].Type == Persuasion.Last then
-      PersuasionOptions[appeal:title()] = PersuasionOptions[appeal:title()] * 0.1
-    end
-    
-    --If we have entrenched aff, massively lower different appeal types.
-    if Persuasion.Affs.entrenched and Persuasion.Attacks[appeal:title()].Type ~= Persuasion.Last then
-      PersuasionOptions[appeal:title()] = PersuasionOptions[appeal:title()] * 0.1
-    end
-    
-    --Max tradition if we have major debuffs, or reason is active.
-    if appeal:title() == "Tradition" then
-      if Persuasion.Reason or Persuasion.Affs.Fatigued or Persuasion.Affs.Confounded then
-        PersuasionOptions[appeal:title()] = 10
-      end
-    end          
-  end
-  
-  --Now we should iterated the adjusted table, to find the best result to use.
-  local bestResult, bestValue = "", 0
-  local sameValues = {}
-  cecho("\n")
-  for appeal, weight in pairs(PersuasionOptions) do
-    if weight &gt; bestValue then
-      --Reset same since we've found a new highest.
-      sameValues = {}
-      bestValue = weight 
-      bestResult = appeal
-      table.insert(sameValues, appeal:title())
-    elseif weight == bestValue then
-      table.insert(sameValues, appeal:title())
-    end
-    --We'll print values purely for debugging purposes.
-    cecho("  &lt;DarkSlateGrey&gt;["..appeal.."]: &lt;DimGrey&gt;"..weight)
-  end
-  --If there's only 1 result, then send that one.
-  if #sameValues == 1 then  
-    cecho("\n&lt;DodgerBlue&gt; Best appeal calculated to be: &lt;yellow&gt;"..bestResult.." &lt;DodgerBlue&gt;(&lt;orange&gt;"..bestValue.."&lt;DodgerBlue&gt;)")
-    send("qeb appeal to "..bestResult,false)
-  else
-    PersuasionCalcsPriority(sameValues)
-  end
-end
-
-</script>
-							<eventHandlerList />
-						</Script>
-						<Script isActive="yes" isFolder="no">
-							<name>Persuasion Helper Funcs</name>
-							<packageName></packageName>
-							<script>function PersuasionEcho(text)
-  cecho("\n&lt;sienna&gt;(&lt;goldenrod&gt;PERSUASION&lt;sienna&gt;): &lt;DarkSlateGrey&gt;"..text)
-end
-
-function PersuasionMoralityCheck()
-  local count = 0
-  for _, appeal in pairs(Persuasion.Current_Appeals) do
-    if Persuasion.Attacks[appeal:title()] == Persuasion.Bane then
-      count = count + 1
-    end
-  end
-  return count &gt;= 2
-end
-
-function PersuasionCalcsPriority(appeals)
-  --A default list of priorities, feel free to change around.
-  local PersuasionPriorities = {
-    "Morality",     -- Get more appeals sooner/often.
-    "Reason",       -- Won't ever have to choose between Reason and Morality.
-    "Reputation",   -- Influence is never a bad option.
-    "Tradition",    -- Good damage, probably won't ever have to choose.
-    "Inspiration",  -- Faster cycling.
-    --"Evidence",     -- More vulns are nice.
-    "Intimidation", -- Middling effects.
-    "Reassurance",  -- Shared Pathos appeal.
-    "Causality",    -- Crits aren't as important as a priority draw.
-    "Authority",    -- Negligible effect as a priority draw.
-    "Provocation",  -- If we're tied here, it should be last priority.
-  }
-  --This is only ever gonna be used for when we have multiple actions with same weighting.
-  
-  --We're only gonna add Evidence if they're not already vulnerable to the booned tree.
-  if not table.contains(Persuasion.Evidence, Persuasion.Boon) then
-    table.insert(PersuasionPriorities, 6, "Evidence")
-  end
-  
-  
-  cecho("\n&lt;green&gt;  Needing to choose between: &lt;orange&gt;"..table.concat(appeals, ", ")..".")
-  for _, appeal in pairs(PersuasionPriorities) do
-    --We choose the highest priority of ones in the table.
-    if table.contains(appeals, appeal) then
-      cecho("\n&lt;DodgerBlue&gt;   --&gt; &lt;yellow&gt;"..appeal.." has highest priority.")
-      send("qeb appeal to "..appeal,false)
-      break
-    end
-  end
-end</script>
-							<eventHandlerList />
-						</Script>
-						<Script isActive="yes" isFolder="no">
-							<name>Persuasion Target Management</name>
-							<packageName></packageName>
-							<script>function Persuasion.CheckRoom()
-  if not Persuasion.Areas or not Persuasion.Areas[gmcp.Room.Info.area] then return end
-  
-  Persuasion.CanPersuade = {}
-  for ind, details in pairs(gmcp.Char.Items.List.items) do
-    if table.contains(Persuasion.Areas[gmcp.Room.Info.area], details.name) and details.attrib ~= "mC" then
-      table.insert(Persuasion.CanPersuade, details.id)
-    end  
-  end
-end
-registerAnonymousEventHandler("gmcp.Char.Items", "Persuasion.CheckRoom")
-
-function Persuasion.AddMob(area, mob)
-  Persuasion.Areas = Persuasion.Areas or {}
-  Persuasion.Areas[area] = Persuasion.Areas[area] or {}
-  if not table.contains(Persuasion.Areas[area], mob) then
-    table.insert(Persuasion.Areas[area], mob)
-    PersuasionEcho("Added "..mob.." to persuasion targets in "..area..".")
-  end
-end
-
-function Persuasion.RemMob(area, mob)
-  Persuasion.Areas = Persuasion.Areas or {}
-  Persuasion.Areas[area] = Persuasion.Areas[area] or {}
-  for i,d in pairs(Persuasion.Areas[area]) do
-    if (d==mob) or string.starts(d, mob) or string.find(d, mob) then
-      table.remove(Persuasion.Areas[area], i)
-      PersuasionEcho("Removed "..d.." from persuasion targets in "..area..".")
-    end
-  end
-end
-
-function Persuasion.Save()
-  local separator = string.char(getMudletHomeDir():byte()) == "/" and "/" or "\\"
-  local PerFile = getMudletHomeDir()..separator.."PersuasionList"
-  if Persuasion.Areas then
-    table.save(PerFile, Persuasion.Areas)
-    PersuasionEcho("Saved persuasion targets to: "..PerFile..".")
-  end
-end
-
-function Persuasion.Load()
-  local separator = string.char(getMudletHomeDir():byte()) == "/" and "/" or "\\"
-  local PerFile = getMudletHomeDir()..separator.."PersuasionList"
-  if io.exists(PerFile) then
-    Persuasion.Areas = {}
-    table.load(PerFile, Persuasion.Areas)
-  end
-end
-registerAnonymousEventHandler("sysDisconnectionEvent", "Persuasion.Save", true)
-registerAnonymousEventHandler("sysLoadEvent", "Persuasion.Load")</script>
 							<eventHandlerList />
 						</Script>
 					</ScriptGroup>
@@ -22335,9 +21879,9 @@ function snd.attack(attack, new)
         str = "kill heartcage"..snd.sep..str
 	    elseif snd.cureset == "bard" and snd.bashing.target == "ironcollar" then
 		    str = "remove ironcollar"..snd.sep..str
-      elseif snd.not_aff("stun") and ((tonumber(gmcp.Char.Vitals.hp) &lt; 1350 or tonumber(snd.esthealth) &lt; 1350) and gmcp.Char.Vitals.hp ~= "0" and (tonumber(gmcp.Char.Vitals.mp) &gt; 3000 and tonumber(snd.estmana) &gt; 3000) and snd.not_aff("blackout") and snd.not_aff("asleep")) then
+      elseif snd.not_aff("stun") and ((tonumber(gmcp.Char.Vitals.hp) &lt; 1350 or tonumber(snd.esthealth) &lt; 1350) and (tonumber(gmcp.Char.Vitals.mp) &gt; 3000 and tonumber(snd.estmana) &gt; 3000) and snd.not_aff("blackout") and snd.not_aff("asleep")) then
         str = snd.endgamehealth..snd.sep..str
-      elseif hp &lt;= 30 and snd.balance.crystal then
+      elseif hp &lt;= 35 and snd.balance.crystal then
         str = "touch crystal"..snd.sep..str
       else
         str = str
@@ -33563,7 +33107,7 @@ snd.vermin = 0</script>
 {area = "the Tarean Caverns", level = "Newbie", targets = {"a small, black bat", "an unkempt Trog", "a chubby Trog woman", "a rambunctious young Trog", "a hulking Trog man", "a rotting rattlesnake", "an irritable, rabid zebra", "a blood-spattered leopard", "a frothing, manic buffalo", "a gigantic cave bear"}, items = {"a jagged stone shard"}},
 {area = "the Crags", level = "Newbie", targets = {"a light grey stone worm", "a dark grey stone worm", "an infant-like cragling", "a steady cragling", "a vile snatcher", "a hulking snatcher"}, items = {"a dull, irregular gem"}},
 {area = "the village of Rahveir", level = "Newbie", targets = {"a disgustingly warped missionary", "a malevolent poltergeist", "a corrupted spirit"}, items = {"a strange black sphere"}},
-{area = "Forsaken Evlasu", level = "Newbie", targets = {"an unnaturally lithe, shadowy aberration", "a hideous winged aberration", "a grotesque, warped aberration", "a corrupted cultist"}, items = {"a cluster of pure white starflower", "a corrupted aberration's feather", "a blighted branch", "a minute, corrupted totem"}},
+{area = "Forsaken Evlasu", level = "Newbie", targets = {"an unnaturally lithe, shadowy aberration", "a hideous winged aberration", "a grotesque, warped aberration", "a corrupted cultist"}, items = {}},--"a cluster of pure white starflower", "a corrupted aberration's feather", "a blighted branch", "a minute, corrupted totem"
 {area = "Yohanan Village", level = "Newbie", targets = {"a fleshless skeleton", "a female villager", "a villager", "an old guard", "a small girl", "a young village guard", "a mangy rat", "a cave bat"}, items = {}},
 {area = "Raim Vale", level = "20-30", targets = {} },
 {area = "Raugol Fissure", level = "20-30", targets = {"a scything skitterer", "a stonescale ravager", "a stonescale mephit", "a splintering earthrager"} },
@@ -33669,7 +33213,7 @@ snd.vermin = 0</script>
 {area = "the Maestral Shoals", level = "99+", targets = {"a tattered skrell", "a leathery skrell", "an emaciated skrell","a sinewy skrell lurker", "a large, ill-tempered crab", "a glossy red crab", "a mottled crab", "a drooling skrell", "a small sovereign crab"}},
 {area = "Maestral's Barrier Reef", level = "99+", targets = {"a blue-ringed octopus", "a school of long fin reef minnows", "a savage, scarred skrell","a sharp-toothed skrell", "a skrell hatchling","an Albedian codfish", "a bony Delvian boxfish", "a pot-bellied seahorse", "a school of neon tetra fish", "a hulking skrell matriarch", "a puffer fish", "a bottom-feeding flatfish", "a drooling skrell"}},
 {area = "Zenith's Vigil", level = "99+", targets = {"Match:a group of %a+ riled-up protesters", "a predatory kashnalda", "a four-winged ayvarin", "a swift vukon", "a riled-up protester"}}, 
-{area = "the Underbelly", level = "99+", targets ={"a pale skrell whelp", "a desiccated Utari zombie", "a massive grey rat", "a dire, plagued rat", "a gigantic white rat", "a crawling, ravenous Aslinn ghast", "an erratic Tarpen cultist", "a mangy Caentoi cultist", "an Utari cultist with grim facial markings", "a glazed-eye zombie Aslinn", "a ravenous skrell", "a venomous skrell whelp", "a feral vakmut", "a malnourished vakmut", "a snarling vakmut hound", "a grey-skinned skrell whelp", "a simple peasant", "a drooling zombie Tarpen", "a massive, tan-shelled whelk", "a gigantic black rat", "a jagged Golban ghast", "a hunched, bone-fisted Golban zombie", "a hulking Ursal ghast", "a slavering vakmut",}},
+{area = "the Underbelly", level = "99+", targets ={"a pale skrell whelp", "a desiccated Utari zombie", "a massive grey rat", "a dire, plagued rat", "a gigantic white rat", "a crawling, ravenous Aslinn ghast", "an erratic Tarpen cultist", "a mangy Caentoi cultist", "an Utari cultist with grim facial markings", "a glazed-eye zombie Aslinn", "a ravenous skrell", "a venomous skrell whelp", "a feral vakmut", "a malnourished vakmut", "a snarling vakmut hound", "a grey-skinned skrell whelp", "a drooling zombie Tarpen", "a massive, tan-shelled whelk", "a gigantic black rat", "a jagged Golban ghast", "a hunched, bone-fisted Golban zombie", "a hulking Ursal ghast", "a slavering vakmut",}}, --"a simple peasant", 
 {area = "a deep underground cavern", level = "99+", targets = {"a Chaos-warped Chiav guard", "a Chaos-warped gargantuan carrier centipede", "a Chaos-warped egg-laying spider", "a demonic Chaos-warped spider"}},
 --{area = "a deep underground cavern", level = "99+", targets = {"a Chaos-warped Chiav guard"}},
 {area = "the Squal", level ="99+", targets = {"a massive elemental", "a thuggish Keeper brute", "a camouflaged Keeper guerrilla", "a sly Keeper tamer", }},
@@ -45570,10 +45114,10 @@ function snd.loot_it()
  for h in ipairs(snd.gathering) do
   snd.send("get "..snd.gathering[h])
  end
- snd.corpses = {}
- snd.gathering = {}
- snd.have_items = false
- snd.need_loot = false
+ --snd.corpses = {}
+ --snd.gathering = {}
+ --snd.have_items = false
+ --snd.need_loot = false
 --end
 end</script>
 					<eventHandlerList />
@@ -45972,8 +45516,8 @@ end
 
 function snd.runBasher()
   if snd.waitingOnReanimation then return end
-  snd.gathering = {}
-  snd.corpses = {}
+  --snd.gathering = {}
+  --snd.corpses = {}
   snd.bashing.targeted = false
   snd.bashing.target_priority = 10000
   snd.bash_shielded = false
@@ -46118,7 +45662,7 @@ function snd.bashing_function()
         battack = "touch wand"..snd.sep..battack
       end
       
-      if hp &lt;= 30 and snd.balance.crystal then
+      if hp &lt;= 35 and snd.balance.crystal then
         battack = "touch crystal"..snd.sep..battack
       end
       
@@ -46614,9 +46158,9 @@ function snd.shaman_bash()
     end
   end
   
-  if hp &lt;= 60 and snd.reflection_charge &gt; 0 and snd.defenses.def_reflection.state ~= "deffed" and #snd.group == 0 then
+  if hp &lt;= 60 and snd.reflection_charge &gt; 0 and snd.defenses.def_reflection.state ~= "deffed" then
     battack = battack.."point wand at me"  
-  elseif hp &lt;= 65 or tonumber(gmcp.Char.Vitals.bleeding) &gt; 700 and snd.defenses.def_reflection.state ~= "deffed" then
+  elseif (hp &lt;= 65 or tonumber(gmcp.Char.Vitals.bleeding) &gt; 700) and snd.defenses.def_reflection.state ~= "deffed" then
     if snd.shield_check then
       battack = "touch shield"
     end
@@ -48488,6 +48032,1115 @@ registerAnonymousEventHandler("gmcp.Room", "aatlas.autoSurvey")</script>
   end
   registerNamedEventHandler("MENTAT", "Whomst", "gmcp.Char.Items.Add", "WhomstDelivers")
 
+</script>
+							<eventHandlerList />
+						</Script>
+					</ScriptGroup>
+				</ScriptGroup>
+				<ScriptGroup isActive="yes" isFolder="yes">
+					<name>PersuasionV4</name>
+					<packageName>PersuasionV4</packageName>
+					<script></script>
+					<eventHandlerList />
+					<ScriptGroup isActive="yes" isFolder="yes">
+						<name>Persuasion Helper</name>
+						<packageName>Persuasion Helper</packageName>
+						<script></script>
+						<eventHandlerList />
+						<Script isActive="yes" isFolder="no">
+							<name>Persuasion</name>
+							<packageName></packageName>
+							<script>-- Persuasion | Core state, attack data, and configuration.
+-- Namespace guard prevents hot-reload from wiping state.
+
+Persuasion = Persuasion or {}
+
+-- ── Config ────────────────────────────────────────────────────────────────────
+
+-- Adjust weights to match your character's stat spread.
+-- 1.0 = primary stat, lower = secondary stats.
+Persuasion.Defaults = Persuasion.Defaults or {
+    -- Ethos (Wisdom)
+    Authority    = 0.90,
+    Morality     = 0.90,
+    Reputation   = 0.90,
+    Tradition    = 0.90,
+    -- Logos (Intelligence)
+    Reason       = 1.00,
+    Evidence     = 1.00,
+    Analogy      = 1.00,
+    Causality    = 1.00,
+    -- Pathos (Strength)
+    Intimidation = 0.95,
+    Reassurance  = 0.95,
+    Inspiration  = 0.95,
+    Provocation  = 0.95,
+}
+
+-- Priority order for tiebreaking equal-weighted appeals.
+-- Reorder to taste.
+Persuasion.Priority = Persuasion.Priority or {
+    "Morality",     -- extra draws
+    "Reason",       -- unlocks enhanced effects
+    "Reputation",   -- influence stacks
+    "Tradition",    -- solid damage + debuff clear
+    "Inspiration",  -- faster cycling
+    "Evidence",     -- vulnerability stacking
+    "Intimidation", -- counter protection
+    "Reassurance",  -- acumen recovery
+    "Causality",    -- crits
+    "Authority",    -- damage debuff
+    "Provocation",  -- risky, lowest priority
+}
+
+-- ── Attack Data ───────────────────────────────────────────────────────────────
+
+Persuasion.Attacks = {
+    Authority    = { Type = "Ethos",  Blurb = "15% enemy dmg debuff 9s",              Reason = "15% enemy dmg debuff 12s" },
+    Morality     = { Type = "Ethos",  Blurb = "Draw 2 appeals next turn",             Reason = "Draw 2 appeals, 25% cost reduction" },
+    Reputation   = { Type = "Ethos",  Blurb = "Gain 1 Influence (+5% dmg, max 5)",   Reason = "Gain 2 Influence (+5% dmg, max 5)" },
+    Tradition    = { Type = "Ethos",  Blurb = "High dmg, clear debuffs",             Reason = "High dmg, clear debuffs, aff immune 5s" },
+    Evidence     = { Type = "Logos",  Blurb = "Next appeal type applies vuln",        Reason = "Applies vuln + 1 random extra" },
+    Reason       = { Type = "Logos",  Blurb = "Add extra effect to next appeal",      Reason = "Already reasonable!" },
+    Analogy      = { Type = "Logos",  Blurb = "Buff if Ethos/Pathos, debuff if Logos", Reason = "Extra buff if Ethos/Pathos, no Logos debuff" },
+    Causality    = { Type = "Logos",  Blurb = "Next 2 appeals crit",                 Reason = "Next 2 appeals crit, scry next" },
+    Intimidation = { Type = "Pathos", Blurb = "No affs from next counter",            Reason = "No affs from next 2 counters" },
+    Reassurance  = { Type = "Pathos", Blurb = "Low dmg, recover 10% acumen",         Reason = "Low dmg, recover 15% acumen over 10s" },
+    Inspiration  = { Type = "Pathos", Blurb = "Lower cost of next appeal",            Reason = "Lower cost and EQ of next appeal" },
+    Provocation  = { Type = "Pathos", Blurb = "High dmg, next counter 2x or 0x",     Reason = "High dmg, counter 2x/0x with acumen recovery" },
+}
+
+-- ── Combat State ──────────────────────────────────────────────────────────────
+-- These reset each engagement via Persuasion.Reset().
+
+Persuasion.Last = Persuasion.Last or { Type = "None", Count = 0 }
+
+Persuasion.Boon = Persuasion.Boon or ""
+Persuasion.Bane = Persuasion.Bane or ""
+
+Persuasion.Target_Max_Resolve     = Persuasion.Target_Max_Resolve or nil
+Persuasion.Target_Current_Resolve = Persuasion.Target_Current_Resolve or nil
+
+Persuasion.Current_Appeals = Persuasion.Current_Appeals or {}
+Persuasion.Evidence        = Persuasion.Evidence or {}
+
+-- Active boolean modifiers from Logos appeals.
+Persuasion.Reason  = Persuasion.Reason or false
+Persuasion.Analogy = Persuasion.Analogy or false
+
+-- Persuasion-specific afflictions.
+Persuasion.Affs = Persuasion.Affs or {
+    conflicted = false,
+    confounded = false,
+    engrossed  = false,
+    entrenched = false,
+    fatigued   = false,
+    pressured  = false,
+}
+
+-- Tirade tracking.
+Persuasion.Tirade = Persuasion.Tirade or false
+Persuasion.Tirade_Tried = Persuasion.Tirade_Tried or {
+    Ethos  = false,
+    Logos  = false,
+    Pathos = false,
+}
+
+-- Mastery tracking.
+Persuasion.Mastery = Persuasion.Mastery or { Ethos = 0, Logos = 0, Pathos = 0 }
+
+-- ── Reset ─────────────────────────────────────────────────────────────────────
+
+function Persuasion.Reset()
+    Persuasion.Last                   = { Type = "None", Count = 0 }
+    Persuasion.Boon                   = ""
+    Persuasion.Bane                   = ""
+    Persuasion.Target_Max_Resolve     = nil
+    Persuasion.Target_Current_Resolve = nil
+    Persuasion.Current_Appeals        = {}
+    Persuasion.Evidence               = {}
+    Persuasion.Reason                 = false
+    Persuasion.Analogy                = false
+    Persuasion.Tirade                 = false
+    Persuasion.Tirade_Tried           = { Ethos = false, Logos = false, Pathos = false }
+    Persuasion.Mastery                = { Ethos = 0, Logos = 0, Pathos = 0 }
+    for k in pairs(Persuasion.Affs) do Persuasion.Affs[k] = false end
+    disableTrigger("Persuasion Prompt")
+    disableTrigger("Persuasion Re-Draw")
+    disableAlias("Lost Track")
+end</script>
+							<eventHandlerList />
+						</Script>
+						<Script isActive="yes" isFolder="no">
+							<name>Calculating Best Strategy</name>
+							<packageName></packageName>
+							<script>-- Persuasion | Calc engine.
+-- Weights each available appeal and sends the best one.
+
+-- ── Helpers ───────────────────────────────────────────────────────────────────
+
+-- Returns true if any appeal in hand matches the given type.
+local function handHasType(t)
+    for _, a in ipairs(Persuasion.Current_Appeals) do
+        if Persuasion.Attacks[a] and Persuasion.Attacks[a].Type == t then
+            return true
+        end
+    end
+    return false
+end
+
+-- Returns true if a named appeal is in the current hand.
+local function handHas(name)
+    for _, a in ipairs(Persuasion.Current_Appeals) do
+        if a == name then return true end
+    end
+    return false
+end
+
+-- Returns acumen as a 0-100 percentage.
+local function acuPercent()
+    return math.floor((tonumber(gmcp.Char.Vitals.acu) / tonumber(gmcp.Char.Vitals.maxacu)) * 100)
+end
+
+-- ── Modifier Rules ────────────────────────────────────────────────────────────
+-- Each rule returns a multiplier or nil (no effect).
+-- Rules are applied in order; all non-nil results are multiplied together.
+
+local rules = {
+    -- Boon/Bane: significant swing, applied first as the base modifier.
+    function(appeal, data)
+        if data.Type == Persuasion.Boon then return 1.5 end
+        if data.Type == Persuasion.Bane then return 0.5 end
+    end,
+
+    -- Dead cards when Reason is active.
+    function(appeal, data)
+        if Persuasion.Reason and (appeal == "Causality" or appeal == "Morality") then
+            return 0.01
+        end
+    end,
+
+    -- Reason itself: dead if active, scaled by hand quality if not.
+    function(appeal, data)
+        if appeal ~= "Reason" then return end
+        if Persuasion.Reason then return 0.01 end
+        -- Better if we have a card that benefits strongly from Reason.
+        local goodTargets = { "Tradition", "Causality", "Provocation", "Evidence" }
+        for _, t in ipairs(goodTargets) do
+            if handHas(t) then return 1.4 end
+        end
+        return 1.1 -- still decent even with a weak hand
+    end,
+
+    -- Tradition: near-mandatory if we have debilitating affs.
+    -- If Reason is also in hand, let Reason fire first (suppress slightly).
+    function(appeal, data)
+        if appeal ~= "Tradition" then return end
+        if Persuasion.Affs.fatigued or Persuasion.Affs.confounded then
+            return handHas("Reason") and 5.0 or 10.0
+        end
+    end,
+
+    -- Provocation: risky without Reason, strong with it.
+    function(appeal, data)
+        if appeal ~= "Provocation" then return end
+        if Persuasion.Reason then
+            return Persuasion.Boon == "Pathos" and 1.4 or 1.3
+        end
+        return 0.4
+    end,
+
+    -- Causality: only worth it with Reason active and a boon appeal in hand.
+    function(appeal, data)
+        if appeal ~= "Causality" then return end
+        if Persuasion.Reason and handHasType(Persuasion.Boon) then return 1.3 end
+    end,
+
+    -- Analogy: value depends entirely on hand composition.
+    function(appeal, data)
+        if appeal ~= "Analogy" then return end
+        local hasNonLogos = false
+        for _, a in ipairs(Persuasion.Current_Appeals) do
+            if Persuasion.Attacks[a] and Persuasion.Attacks[a].Type ~= "Logos" then
+                hasNonLogos = true
+                break
+            end
+        end
+        if not hasNonLogos then return 0.2 end
+        return Persuasion.Reason and 1.3 or 1.2
+    end,
+
+    -- Evidence: strong with Reason; diminished if boon vuln already stacked.
+    function(appeal, data)
+        if appeal ~= "Evidence" then return end
+        local alreadyStacked = table.contains(Persuasion.Evidence, Persuasion.Boon)
+        if Persuasion.Reason then
+            return alreadyStacked and 0.9 or 1.3
+        end
+        return alreadyStacked and 0.7 or 1.0
+    end,
+
+    -- Reassurance: scales with acumen deficit.
+    function(appeal, data)
+        if appeal ~= "Reassurance" then return end
+        local acu = acuPercent()
+        if acu &lt;= 40 then return 1.4
+        elseif acu &lt;= 60 then return 1.1
+        else return 0.8 end
+    end,
+
+    -- Inspiration: low priority; slight bump with Reason (EQ reduction is better).
+    function(appeal, data)
+        if appeal ~= "Inspiration" then return end
+        return Persuasion.Reason and 1.1 or 0.9
+    end,
+
+    -- Intimidation: slight bump at low acumen (protect what we have).
+    function(appeal, data)
+        if appeal ~= "Intimidation" then return end
+        return acuPercent() &lt;= 55 and 1.15 or 1.0
+    end,
+
+    -- Conflicted: heavily penalise same-type as last appeal.
+    function(appeal, data)
+        if Persuasion.Affs.conflicted and data.Type == Persuasion.Last.Type then
+            return 0.01
+        end
+    end,
+
+    -- Entrenched: heavily penalise different-type from last appeal.
+    function(appeal, data)
+        if Persuasion.Affs.entrenched and data.Type ~= Persuasion.Last.Type then
+            return 0.01
+        end
+    end,
+    
+    -- Rhetoric: chase mastery if below max stacks and fight has enough left to matter.
+    -- Pathos max 3, Logos max 2, Ethos max 3.
+    function(appeal, data)
+        if data.Type ~= Persuasion.Last.Type then return end
+    
+        local stacks   = Persuasion.Mastery[data.Type] or 0
+        local maxStack = data.Type == "Logos" and 2 or 3
+        if stacks &gt;= maxStack then return end
+
+        local acuPct = math.floor((tonumber(gmcp.Char.Vitals.acu) / tonumber(gmcp.Char.Vitals.maxacu)) * 100)
+        local resPct = Persuasion.Target_Max_Resolve
+            and math.floor((Persuasion.Target_Current_Resolve / Persuasion.Target_Max_Resolve) * 100)
+            or  100
+
+        local chase, reason = false, ""
+
+        if data.Type == "Pathos" and resPct &gt;= 35 then
+            chase  = true
+            reason = "chasing Pathos mastery " .. stacks .. "/" .. maxStack .. " (" .. resPct .. "% resolve remaining)"
+        elseif data.Type == "Logos" and resPct &gt;= 25 then
+            chase  = true
+            reason = "chasing Logos mastery " .. stacks .. "/" .. maxStack .. " (" .. resPct .. "% resolve remaining)"
+        elseif data.Type == "Ethos" and resPct &lt;= 50 and acuPct &lt;= 50
+        and math.abs(acuPct - resPct) &lt;= 15 then
+            chase  = true
+            reason = "chasing Ethos mastery " .. stacks .. "/" .. maxStack .. " (neck and neck at " .. acuPct .. "% vs " .. resPct .. "%)"
+        end
+
+        if chase then
+            Persuasion.Echo("Rhetoric: " .. reason .. ".")
+            return 1.4
+        end
+    end,  
+}
+
+-- ── Engine ────────────────────────────────────────────────────────────────────
+
+function Persuasion.Determine()
+    local weights = {}
+
+    for _, appeal in ipairs(Persuasion.Current_Appeals) do
+        local data = Persuasion.Attacks[appeal]
+        if data then
+            local weight = Persuasion.Defaults[appeal] or 1.0
+    
+            for _, rule in ipairs(rules) do
+                local mod = rule(appeal, data)
+                if mod then weight = weight * mod end
+            end
+    
+            weights[appeal] = weight
+        end
+    end
+
+    -- Find highest weight.
+    local best, bestWeight = nil, 0
+    local tied = {}
+
+    for appeal, weight in pairs(weights) do
+        if weight &gt; bestWeight then
+            bestWeight = weight
+            best = appeal
+            tied = { appeal }
+        elseif weight == bestWeight then
+            table.insert(tied, appeal)
+        end
+    end
+
+    -- Tiebreak via priority list.
+    if #tied &gt; 1 then
+        for _, appeal in ipairs(Persuasion.Priority) do
+            if table.contains(tied, appeal) then
+                best = appeal
+                break
+            end
+        end
+    end
+
+    if best then
+        Persuasion.Echo("Best appeal: " .. best .. " (" .. string.format("%.2f", bestWeight) .. ")")
+        send("qeb appeal to " .. best, false)
+    else
+        Persuasion.Echo("No valid appeal found.")
+    end
+end</script>
+							<eventHandlerList />
+						</Script>
+						<Script isActive="yes" isFolder="no">
+							<name>Display Functions</name>
+							<packageName></packageName>
+							<script>-- Persuasion | Display functions.
+-- All HUD rendering, bars, and echo in one place.
+
+-- ── Colours ───────────────────────────────────────────────────────────────────
+
+Persuasion.Colors = Persuasion.Colors or {
+    Ethos  = "&lt;SteelBlue&gt;",
+    Logos  = "&lt;LimeGreen&gt;",
+    Pathos = "&lt;IndianRed&gt;",
+    None   = "&lt;SlateGray&gt;",
+}
+
+-- ── Echo ──────────────────────────────────────────────────────────────────────
+
+function Persuasion.Echo(msg)
+    cecho("\n&lt;sienna&gt;(&lt;goldenrod&gt;PERSUASION&lt;sienna&gt;): &lt;DarkSlateGrey&gt;" .. msg)
+end
+
+-- ── Bars ──────────────────────────────────────────────────────────────────────
+
+-- Draws a 10-segment resolve/acumen bar.
+-- current and max are plain numbers.
+local function drawBar(current, max)
+    local pct     = math.floor((current / max) * 100)
+    local bars    = pct == 100 and 10 or math.floor((current / max) * 10)
+    local dashes  = 10 - bars
+    local ret     = "&lt;ivory&gt;["
+
+    for _ = 1, bars   do ret = ret .. "&lt;green&gt;|" end
+    for _ = 1, dashes do ret = ret .. "&lt;red&gt;-"   end
+
+    return ret .. "&lt;ivory&gt;] &lt;gold&gt;(" .. pct .. "%)"
+end
+
+function Persuasion.DrawAcumenBar()
+    local acu    = tonumber(gmcp.Char.Vitals.acu)
+    local maxacu = tonumber(gmcp.Char.Vitals.maxacu)
+    return drawBar(acu, maxacu)
+end
+
+function Persuasion.DrawResolveBar()
+    if not Persuasion.Target_Max_Resolve then return nil end
+    return drawBar(Persuasion.Target_Current_Resolve, Persuasion.Target_Max_Resolve)
+end
+
+-- ── HUD ───────────────────────────────────────────────────────────────────────
+
+-- Builds and renders the full status HUD.
+-- Called after each appeal and after re-draw.
+function Persuasion.DrawHUD()
+    local lines = {}
+
+    -- Affliction warnings.
+    if Persuasion.Affs.conflicted then
+        table.insert(lines, "&lt;red&gt;CONFLICTED: NEXT TWO APPEALS MUST BE DIFFERENT CATEGORIES")
+    end
+    if Persuasion.Affs.entrenched then
+        table.insert(lines, "&lt;red&gt;ENTRENCHED: NEXT TWO APPEALS MUST MATCH")
+    end
+    if Persuasion.Affs.pressured then
+        table.insert(lines, "&lt;red&gt;PRESSURED: DOUBLE COST ON NEXT APPEAL")
+    end
+
+    local acuLabel = "&lt;SlateGray&gt;MY ACUMEN:     " 
+    local resLabel = "&lt;SlateGray&gt;ENEMY RESOLVE: "
+
+    -- Acumen bar.
+    table.insert(lines, acuLabel .. Persuasion.DrawAcumenBar())
+
+    -- Enemy resolve bar (only if scrutinized).
+    local resolveBar = Persuasion.DrawResolveBar()
+    if resolveBar then
+        table.insert(lines, resLabel .. resolveBar)
+    end
+
+    -- Tirade tracker.
+    if Persuasion.Tirade then
+        local tl = "&lt;SlateGray&gt;TIRADE: "
+        local types = { { "E", "Ethos" }, { "L", "Logos" }, { "P", "Pathos" } }
+        for i, t in ipairs(types) do
+            local color = Persuasion.Tirade_Tried[t[2]] and "&lt;DarkSlateGray&gt;" or Persuasion.Colors[t[2]]
+            tl = tl .. color .. t[1]
+            if i &lt; #types then tl = tl .. "&lt;SlateGray&gt; | " end
+        end
+        table.insert(lines, tl)
+    end
+
+    -- Last appeal type.
+    local lastColor = Persuasion.Colors[Persuasion.Last.Type] or "&lt;SlateGray&gt;"
+    table.insert(lines, "&lt;SlateGray&gt;LAST: " .. lastColor .. Persuasion.Last.Type)
+
+    -- Render.
+    cecho("\n")
+    for _, line in ipairs(lines) do
+        cecho(line .. "\n")
+    end
+end</script>
+							<eventHandlerList />
+						</Script>
+						<Script isActive="yes" isFolder="no">
+							<name>Persuasion Target Management</name>
+							<packageName></packageName>
+							<script>-- Persuasion | Target management.
+-- Tracks persuadable mobs per area, saved across sessions via table.save/load.
+
+Persuasion.Areas       = Persuasion.Areas or {}
+Persuasion.CanPersuade = Persuasion.CanPersuade or {}
+
+-- ── Room Check ────────────────────────────────────────────────────────────────
+
+-- Rebuilds CanPersuade from current room GMCP data.
+-- Filters out mobs already mid-persuasion (attrib "mC").
+function Persuasion.CheckRoom()
+    if not Persuasion.Areas[gmcp.Room.Info.area] then return end
+
+    Persuasion.CanPersuade = {}
+    local items = gmcp.Char.Items.List.items
+    if not items then return end
+
+    for _, item in ipairs(items) do
+        if table.contains(Persuasion.Areas[gmcp.Room.Info.area], item.name)
+        and item.attrib ~= "mC" then
+            table.insert(Persuasion.CanPersuade, item.id)
+        end
+    end
+end
+registerNamedEventHandler("Persuasion", "Persuasion_CheckRoom", "gmcp.Char.Items.List", Persuasion.CheckRoom)
+
+-- ── Add / Remove ──────────────────────────────────────────────────────────────
+
+function Persuasion.AddMob(area, name)
+    Persuasion.Areas[area] = Persuasion.Areas[area] or {}
+    if not table.contains(Persuasion.Areas[area], name) then
+        table.insert(Persuasion.Areas[area], name)
+        Persuasion.Echo("Added " .. name .. " to targets in " .. area .. ".")
+    else
+        Persuasion.Echo(name .. " is already in the target list for " .. area .. ".")
+    end
+end
+
+function Persuasion.RemMob(area, name)
+    Persuasion.Areas[area] = Persuasion.Areas[area] or {}
+    local removed = false
+    for i, d in ipairs(Persuasion.Areas[area]) do
+        if d == name or string.find(d, name, 1, true) then
+            table.remove(Persuasion.Areas[area], i)
+            Persuasion.Echo("Removed " .. d .. " from targets in " .. area .. ".")
+            removed = true
+            break
+        end
+    end
+    if not removed then
+        Persuasion.Echo("No match for " .. name .. " in " .. area .. ".")
+    end
+end
+
+-- ── Save / Load ───────────────────────────────────────────────────────────────
+
+local function savePath()
+    local sep = string.char(getMudletHomeDir():byte()) == "/" and "/" or "\\"
+    return getMudletHomeDir() .. sep .. "PersuasionList"
+end
+
+function Persuasion.Save()
+    if Persuasion.Areas then
+        table.save(savePath(), Persuasion.Areas)
+        Persuasion.Echo("Targets saved.")
+    end
+end
+
+function Persuasion.Load()
+    local path = savePath()
+    if io.exists(path) then
+        Persuasion.Areas = {}
+        table.load(path, Persuasion.Areas)
+        Persuasion.Echo("Targets loaded.")
+    end
+end
+
+registerNamedEventHandler("Persuasion", "Persuasion_Save", "sysDisconnectionEvent", Persuasion.Save)
+registerNamedEventHandler("Persuasion", "Persuasion_Load", "sysLoadEvent", Persuasion.Load)</script>
+							<eventHandlerList />
+						</Script>
+					</ScriptGroup>
+				</ScriptGroup>
+				<ScriptGroup isActive="yes" isFolder="yes">
+					<name>demonnicAutoWalker</name>
+					<packageName>demonnicAutoWalker</packageName>
+					<script></script>
+					<eventHandlerList />
+					<ScriptGroup isActive="yes" isFolder="yes">
+						<name>demonwalker</name>
+						<packageName></packageName>
+						<script></script>
+						<eventHandlerList />
+						<Script isActive="yes" isFolder="no">
+							<name>Code</name>
+							<packageName></packageName>
+							<script>--[===[
+The MIT License (MIT)
+
+Copyright (c) 2020,2021 Damian Monogue
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+--]===]
+
+demonwalker = demonwalker or {}
+demonwalker.saveFile = getMudletHomeDir() .. "/demonwalkerconfig.lua"
+demonwalker.timerName = "demonwalkerPerfTimer"
+demonwalker.config = demonwalker.config or {}
+if demonwalker.enabled == nil then
+  demonwalker.enabled = false
+end
+
+function demonwalker:echo(msg)
+  if msg == nil then msg = "" end
+  cecho(string.format("\n&lt;purple&gt;(&lt;green&gt;Demonwalker&lt;purple&gt;):&lt;white&gt; %s", msg))
+end
+
+function demonwalker:debugEcho(msg)
+  if not demonwalker.config.debug then return end
+  local msgType = type(msg)
+  if msgType == "table" then
+    demonwalker:echo("DEBUG DISPLAY FOLLOWS\n")
+    display(msg)
+    return
+  end
+  demonwalker:echo("DEBUG: " .. tostring(msg))
+end
+
+function demonwalker:save()
+  table.save(demonwalker.saveFile, demonwalker.config)
+end
+
+function demonwalker:load()
+  local config = {}
+  local cfg = {}
+  local existingSave = io.exists(demonwalker.saveFile)
+  if existingSave then
+    table.load(demonwalker.saveFile, cfg)
+  end
+  if cfg.returnToStart == nil then
+    config.returnToStart = true
+  else
+    config.returnToStart = cfg.returnToStart
+  end
+  if cfg.debug == nil then
+    config.debug = false
+  else
+    config.debug = cfg.debug
+  end
+  config.avoidList = cfg.avoidList or {}
+  config.breadth = cfg.breadth or 10
+  if not _comp(config, cfg) then
+    -- there is a new value which was not in the save file, or there is no savefile yet
+    demonwalker:save()
+  end
+  demonwalker.config = config
+end
+
+function demonwalker:addAvoidRoom(roomID)
+  local ridType = type(roomID)
+  local avoidList = demonwalker.config.avoidList
+  if ridType == "number" then
+    avoidList[roomID] = true
+  elseif ridType == "table" then
+    for _,rid in ipairs(roomID) do
+      avoidList[rid] = true
+    end
+  elseif ridType == "string" then
+    local rid = tonumber(roomID)
+    if rid then
+      avoidList[rid] = true
+    end
+  end
+  demonwalker:save()
+end
+
+function demonwalker:removeAvoidRoom(roomID)
+  local ridType = type(roomID)
+  local avoidList = demonwalker.config.avoidList
+  if ridType == "number" then
+    avoidList[roomID] = nil
+  elseif ridType == "table" then
+    for _,rid in ipairs(roomID) do
+      avoidList[rid] = nil
+    end
+  elseif ridType == "string" then
+    local rid = tonumber(roomID)
+    if rid then
+      avoidList[rid] = nil
+    end
+  end
+  demonwalker:save()
+end
+
+function demonwalker:printAvoidList()
+  local aRooms = table.keys(demonwalker.config.avoidList)
+  demonwalker:echo(" avoidList    : {")
+  demonwalker:echo("  ID#  &lt;green&gt;Room Name &lt;white&gt;(&lt;purple&gt;Area Name&lt;white&gt;),")
+  for _,roomID in spairs(aRooms) do
+    local roomName = getRoomName(roomID)
+    roomName = roomName or "Unknown Room"
+    local roomAreaID = getRoomArea(roomID)
+    local roomArea = "Unknown Area"
+    if roomAreaID then
+      roomArea = getRoomAreaName(roomAreaID)
+    end
+    demonwalker:echo(string.format("  %s &lt;green&gt;%s &lt;white&gt;(&lt;purple&gt;%s&lt;white&gt;),", tostring(roomID), roomName, roomArea))
+  end
+  demonwalker:echo(" } -- avoidList")
+end
+
+function demonwalker:displayConfig()
+  demonwalker:echo("demonwalker.config:")
+  demonwalker:echo(" breadth      : " .. demonwalker.config.breadth)
+  demonwalker:echo(" returnToStart: " .. tostring(demonwalker.config.returnToStart))
+  demonwalker:echo(" debug        : " .. tostring(demonwalker.config.debug))
+  demonwalker:printAvoidList()
+  demonwalker:echo("End demonwalker.config")
+end
+
+function demonwalker:jiggerTable()
+  local rooms = {}
+  for room,_ in pairs(demonwalker.remainingRooms) do
+    rooms[room] = true
+  end
+  demonwalker.remainingRooms = rooms
+end
+
+function demonwalker:init(options)
+  if demonwalker.enabled then
+    return
+  end
+  options = options or {}
+  local rooms = options.rooms or {}
+  local roomsToAvoid = options.avoidRooms or {}
+  local searchTargets = options.searchTargets or {}
+  demonwalker.enabled = true
+  local currentRoom = mmp.currentroom
+  demonwalker.currentRoom = currentRoom
+  demonwalker.startingRoom = currentRoom
+  demonwalker.nextRoom = currentRoom
+  demonwalker.performanceTimes = {}
+  local area = getRoomArea(currentRoom)
+  demonwalker.area = area
+  if #rooms ~= 0 then
+    demonwalker.area = getRoomArea(rooms[1])
+  else
+    rooms = getAreaRooms(area)
+    if rooms[0] then
+      rooms[#rooms+1] = rooms[0]
+      rooms[0] = nil
+    end
+  end
+  demonwalker.remainingRooms = {}
+  demonwalker.failedRooms = {}
+  for _,roomID in ipairs(rooms) do
+    local roomNum = tonumber(roomID)
+    if roomNum then
+      demonwalker.remainingRooms[roomNum] = true
+    else
+      demonwalker.failedRooms[roomID] = true
+    end
+  end
+  for roomID,_ in pairs(demonwalker.config.avoidList) do
+    demonwalker.remainingRooms[roomID] = nil
+  end
+  for _,roomID in ipairs(roomsToAvoid) do
+    demonwalker.remainingRooms[roomID] = nil
+  end
+  demonwalker:setSearchTargets(searchTargets)
+  demonwalker:registerEventHandlers()
+  if table.is_empty(demonwalker.searchTargets) then
+    raiseEvent("demonwalker.arrived")
+    return
+  end
+  demonwalker.checkForItems()
+end
+
+function demonwalker:setSearchTargets(searchTargets)
+  local targets = {}
+  for _,targetName in ipairs(searchTargets) do
+    targets[targetName] = true
+  end
+  demonwalker.searchTargets = targets
+  demonwalker.matchItems = demonwalker:getMatchItems()
+end
+
+function demonwalker:stop()
+  if not demonwalker.enabled then
+    return
+  end
+  demonwalker.currentRoom = nil
+  demonwalker.remainingRooms = nil
+  demonwalker.enabled = false
+  demonwalker:removeEventHandlers()
+  raiseEvent("demonwalker.finished")
+  if demonwalker.config.returnToStart then
+    tempTimer(0, function()
+      mmp.gotoRoom(demonwalker.startingRoom)
+      if mmp.paused then
+        mmp.pause()
+      end
+    end)
+  end
+end
+
+function demonwalker:usage(attemptedCommand)
+  if attemptedCommand then
+    demonwalker:echo(string.format("You attempted to use '%s' and we do not recognize it", attemptedCommand))
+  end
+  demonwalker:echo("dwalk usage:")
+  demonwalker:echo("dwalk")
+  demonwalker:echo(" - displays this usage information")
+  demonwalker:echo("dwalk config")
+  demonwalker:echo(" - displays the full configuration for demonwalker")
+  demonwalker:echo("dwalk report")
+  demonwalker:echo(" - displays a performance report for the current walk if")
+  demonwalker:echo("   one is running, or previous walk if not.")
+  demonwalker:echo("dwalk explore")
+  demonwalker:echo(" - runs through the current area, automatically moving to")
+  demonwalker:echo("   the next room each time it arrives")
+  demonwalker:echo("dwalk stop")
+  demonwalker:echo(" - cancel the current walk, raises 'demonwalker.stop' event")
+  demonwalker:echo("dwalk move")
+  demonwalker:echo(" - move on to the next room in the walk")
+  demonwalker:echo("   raises 'demonwalker.move' event")
+  demonwalker:echo("dwalk avoidList")
+  demonwalker:echo(" - prints out the list of rooms to avoid in all walks")
+  demonwalker:echo("dwalk avoid &lt;roomID&gt;")
+  demonwalker:echo(" - add a roomID to the permanent avoidRooms list")
+  demonwalker:echo("dwalk unavoid &lt;roomID&gt;")
+  demonwalker:echo(" - remove a roomID from the permanent avoidRooms list")
+  demonwalker:echo("dwalk breadth &lt;newBreadth&gt;")
+  demonwalker:echo(" - sets number of rooms away from the current to check")
+  demonwalker:echo("   using breadth-first before brute forcing")
+  demonwalker:echo("dwalk returnToStart &lt;true/false&gt;")
+  demonwalker:echo(" - sets whether to return to your starting room after")
+  demonwalker:echo("   a walk is finished/stopped or not")
+  demonwalker:echo("dwalk debug &lt;true/false&gt;")
+  demonwalker:echo(" - set to true to turn on some debugging echos. WARNING: spammy")
+  demonwalker:echo("dwalk update")
+  demonwalker:echo(" - updates to the latest version of the demonnicAutoWalker package from github")
+  demonwalker:echo("end of dwalk usage")
+end
+
+function demonwalker:move()
+  if not demonwalker.enabled then
+    return
+  end
+  if mmp.paused then
+    tempTimer(0, function() mmp.pause() end)
+    if not demonwalker:atDestination() then
+      return
+    end
+  end
+  demonwalker.nextRoom = demonwalker:closestRoom()
+  if demonwalker.nextRoom ~= "" then
+    tempTimer(0, function() mmp.gotoRoom(demonwalker.nextRoom) end)
+  else
+    raiseEvent("demonwalker.stop")
+  end
+end
+
+function demonwalker:atDestination()
+  return tonumber(mmp.currentroom) == tonumber(demonwalker.nextRoom)
+end
+
+function demonwalker:getMatchItems()
+  local searchTargets = demonwalker.searchTargets
+  local matches = {}
+  for target, _ in pairs(searchTargets) do
+    if target:starts("Match:") then
+      matches[#matches+1] = target:sub(7, -1)
+    end
+  end
+  return matches
+end
+
+function demonwalker:foundItem()
+  local atDestination = demonwalker:atDestination()
+  demonwalker:debugEcho("Stopping because we found something on the search list")
+  if not atDestination then
+    mmp.pause("on")
+  end
+  raiseEvent("demonwalker.arrived")
+end
+
+function demonwalker.checkForItems(event, ...)
+  local searchTargets = demonwalker.searchTargets
+  if table.is_empty(searchTargets) then return end
+  local list = gmcp.Char.Items.List
+  local matches = demonwalker.matchItems
+  if list.location ~= "room" then return end
+  if mmp.paused then return end
+  demonwalker.checked = true
+  local atDestination = demonwalker:atDestination()
+  for _,item in ipairs(list.items) do
+    local name = item.name
+    if searchTargets[name] then
+      demonwalker:foundItem()
+      return
+    else
+      for _, pattern in ipairs(matches) do
+        if name:match(pattern) then
+          demonwalker:foundItem()
+          return
+        end
+      end
+    end
+  end
+  demonwalker:debugEcho("Nothing here, moving on")
+  if atDestination then raiseEvent("demonwalker.move") end
+end
+
+function demonwalker:arrived()
+  if tonumber(mmp.currentroom) == tonumber(demonwalker.nextRoom) then
+    demonwalker.currentRoom = mmp.currentroom
+    demonwalker.remainingRooms[mmp.currentroom] = nil
+    if table.is_empty(demonwalker.searchTargets) then
+      raiseEvent("demonwalker.arrived")
+      return
+    end
+    demonwalker.checked = false
+    demonwalker.failsafe = tempPromptTrigger(
+      function()
+        if not demonwalker.checked then
+          demonwalker.checkForItems()
+        end
+      end
+    , 1)
+  else
+    debugc("demonwalker: Somehow, the mudlet mapper says we have arrived but it is not to the room we said to go to.")
+  end
+end
+
+function demonwalker:failedPath()
+  demonwalker.failedRooms[demonwalker.nextRoom] = true
+  demonwalker.remainingRooms[demonwalker.nextRoom] = nil
+  demonwalker.currentRoom = mmp.currentroom
+  raiseEvent("demonwalker.move")
+end
+
+function demonwalker:getFailedRooms()
+  return table.keys(demonwalker.failedRooms)
+end
+
+function demonwalker:removeEventHandlers()
+  for _, handlerID in pairs(demonwalker.eventHandlers) do
+    killAnonymousEventHandler(handlerID)
+  end
+end
+
+function demonwalker:registerEventHandlers()
+  demonwalker.eventHandlers = demonwalker.eventHandlers or {}
+  demonwalker:removeEventHandlers()
+  demonwalker.eventHandlers.move = registerAnonymousEventHandler("demonwalker.move", demonwalker.move)
+  demonwalker.eventHandlers.stop = registerAnonymousEventHandler("demonwalker.stop", demonwalker.stop)
+  demonwalker.eventHandlers.arrived = registerAnonymousEventHandler("mmapper arrived", demonwalker.arrived)
+  demonwalker.eventHandlers.failedPath = registerAnonymousEventHandler("mmapper failed path", demonwalker.failedPath)
+  demonwalker.eventHandlers.itemCheck = registerAnonymousEventHandler("gmcp.Char.Items.List", demonwalker.checkForItems)
+end
+
+function demonwalker:getAdjacentRooms(roomID)
+  local adjacentRooms = getSpecialExits(roomID)
+  local exits = getRoomExits(roomID)
+  for _,id in pairs(exits) do
+    adjacentRooms[id] = true
+  end
+  return adjacentRooms
+end
+
+function demonwalker:extractFirstUnvisitedRoom(rooms)
+  local remainingRooms = demonwalker.remainingRooms
+  for id,_ in ipairs(rooms) do
+    if remainingRooms[id] then
+      return id
+    end
+  end
+  return nil
+end
+
+function demonwalker:startPerfTimer()
+  createStopWatch(demonwalker.timerName)
+  resetStopWatch(demonwalker.timerName)
+  startStopWatch(demonwalker.timerName)
+end
+
+function demonwalker:recordPerfTime(steps, checks)
+  local perfTime = getStopWatchTime(demonwalker.timerName)
+  stopStopWatch(demonwalker.timerName)
+  demonwalker:debugEcho(string.format("Took %.5f seconds to find our room at %d distance and %d checks\n", perfTime, steps, checks))
+  demonwalker.performanceTimes[#demonwalker.performanceTimes+1] = {time = perfTime, steps = steps, checks = checks}
+end
+
+function demonwalker:performanceReport()
+  local perfTable = demonwalker.performanceTimes
+  local timesMoved = 0
+  if perfTable then
+    timesMoved = #perfTable
+  end
+  local roomsLeft = 0
+  if demonwalker.remainingRooms then
+    roomsLeft = table.size(demonwalker.remainingRooms)
+  end
+  if timesMoved == 0 then
+    demonwalker:echo("No performance report to generate, have not moved")
+    return
+  end
+  local steps = {}
+  local times = {}
+  local checks = {}
+  local totalSteps = 0
+  local totalTime = 0
+  local totalChecks = 0
+  for _, info in ipairs(perfTable) do
+    totalSteps = totalSteps + info.steps
+    totalTime = totalTime + info.time
+    totalChecks = totalChecks + info.checks
+    steps[#steps+1] = info.steps
+    times[#times+1] = info.time
+    checks[#checks+1] = info.checks
+  end
+  local averageTime = totalTime / timesMoved
+  local averageSteps = totalSteps / timesMoved
+  local averageChecks = totalChecks / timesMoved
+  table.sort(steps)
+  table.sort(times)
+  table.sort(checks)
+  local half = timesMoved / 2
+  local medianSteps = 0
+  local medianTime = 0
+  local medianChecks = 0
+  local roundedHalf = math.ceil(half)
+  if roundedHalf &gt; half then
+    medianSteps = steps[roundedHalf]
+    medianTime = times[roundedHalf]
+    medianChecks = checks[roundedHalf]
+  else
+    medianSteps = (steps[half] + steps[half + 1]) / 2
+    medianTime = (times[half] + times[half+1]) / 2
+    medianChecks = (checks[half] + checks[half+1]) / 2
+  end
+  local longestMove = steps[#steps]
+  local longestTime = times[#times]
+  local mostChecks = checks[#checks]
+  local numberFailedRooms = table.size(demonwalker.failedRooms or {})
+  demonwalker:echo("Performance report of current demonwalk!")
+  demonwalker:echo("Note: Number of steps actually taken may be more or less")
+  demonwalker:echo("as the walker does not always take the reported number of")
+  demonwalker:echo("steps due to mmp overshooting or some interruption.")
+  demonwalker:echo(string.format("Rooms left in this walk : %d", roomsLeft))
+  demonwalker:echo(string.format("Total times moved       : %d", timesMoved))
+  demonwalker:echo(string.format("Total steps taken       : %d", totalSteps))
+  demonwalker:echo(string.format("Avg steps per move      : %.3f", averageSteps))
+  demonwalker:echo(string.format("Median steps per move   : %.3f", medianSteps))
+  demonwalker:echo(string.format("Longest move            : %0d", longestMove))
+  demonwalker:echo(string.format("Total time calculating  : %.3f", totalTime))
+  demonwalker:echo(string.format("Avg time per move       : %.3f", averageTime))
+  demonwalker:echo(string.format("Median time per move    : %.3f", medianTime))
+  demonwalker:echo(string.format("Longest time            : %.3f", longestTime))
+  demonwalker:echo(string.format("Total checks            : %d", totalChecks))
+  demonwalker:echo(string.format("Avg checks per move     : %.3f", averageChecks))
+  demonwalker:echo(string.format("Median checks per move  : %.3f", medianChecks))
+  demonwalker:echo(string.format("Most checks             : %0d", mostChecks))
+  demonwalker:echo(string.format("Rooms we failed to hit  : %0d", numberFailedRooms))
+  demonwalker:echo("End of performance report")
+end
+
+function demonwalker:closestRoom()
+  local remainingRooms = demonwalker.remainingRooms
+  local startingRoom = mmp.currentroom
+  if not remainingRooms or table.is_empty(remainingRooms) then return "" end
+  demonwalker:startPerfTimer()
+  local roomsToCheck = {
+    [startingRoom] = true
+  }
+  local numberOfChecks = 0
+  for iteration = 1, demonwalker.config.breadth do
+    demonwalker:debugEcho("Iteration: " .. iteration)
+    local newRooms = {}
+    for room,_ in pairs(roomsToCheck) do
+      demonwalker:debugEcho("Checking adjacent rooms of :" .. room)
+      for id,_ in pairs(demonwalker:getAdjacentRooms(room)) do
+        numberOfChecks = numberOfChecks + 1
+        demonwalker:debugEcho("Checking roomID: " .. id)
+        if remainingRooms[id] then
+          demonwalker:recordPerfTime(iteration, numberOfChecks)
+          return id
+        end
+        newRooms[id] = true
+      end
+    end
+    roomsToCheck = newRooms
+  end
+  demonwalker:debugEcho("Did not find a room within the configured breadth:" .. numberOfChecks)
+  -- we didn't find an unvisited room within demonwalker.config.breadth steps, so now let's loop the remaining rooms list
+  local distance = 99999
+  local minDistance = demonwalker.config.breadth + 1
+  local targetRoom = ""
+  for roomID,_ in pairs(remainingRooms) do
+    numberOfChecks = numberOfChecks + 1
+    local ok, pathLength = getPath(startingRoom, roomID)
+    if not ok then 
+      remainingRooms[roomID] = nil
+    elseif pathLength &lt; distance then
+      distance = pathLength
+      targetRoom = roomID
+      if distance &lt;= minDistance then
+        demonwalker:recordPerfTime(distance, numberOfChecks)
+        return targetRoom
+      end
+    end
+  end
+  demonwalker:recordPerfTime(distance, numberOfChecks)
+  return targetRoom
+end
+
+if _comp(demonwalker.config, {}) then demonwalker:load() end
 </script>
 							<eventHandlerList />
 						</Script>
