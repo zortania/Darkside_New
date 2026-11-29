@@ -2415,7 +2415,7 @@ snd.waiting = snd.waiting or {
 }
 
 snd.mental_affs = {
-"stupidity",
+  "stupidity",
   "anorexia",
   "epilepsy",
   "mirroring",
@@ -2857,7 +2857,7 @@ snd.registerEvent("SunderGMCPRoomAddPlayer", "gmcp.Room.AddPlayer", gmcp_people_
     end
   end
   
-  if snd.class == "Alchemist" or snd.class == "Shaman" or snd.class == "Luminary" then
+  if snd.class == "Alchemist" or snd.class == "Shaman" or snd.class == "Luminary" or snd.class == "Runecarver" then
     if snd.toggles.generics and snd.toggles.fasthunt then
       snd.toggle("generics")
     end
@@ -15944,6 +15944,8 @@ snd.toilup = false
 snd.singhere = false
 snd.scourgecount = 0
 snd.shadowpricecount = 0
+snd.unknownphobia = 0
+snd.gloomphobialist = {}
 
 -- Sentinel / Executor
 
@@ -17713,7 +17715,7 @@ local attackDamage = {
   pulp = 9.47,
   slam = 10,
   barrage1 = 4,
-  barrage2 = 3.5,
+  barrage2 = 3.50,
   barrage3 = 3.06
 }
 --you and limb are used for crunching theoretical damage.
@@ -17725,7 +17727,7 @@ function snd.calcTeradrimLimbDamage(skill, you, limb)
     damage = damage + 4 * math.min(3, snd.limb_bruising[(limb or snd.last_hit_limb)])
   end
   if snd.hitting == "You" or you then
-    if gmcp.Char.Status.name == "Linyive" or gmcp.Char.Status.name == "Mirse" then
+    if gmcp.Char.Status.name == "Affi" then
       damage = damage *1.05
     end
     if snd.runemarkMajor == "red" then
@@ -20631,7 +20633,7 @@ function snd.target_used(curative)
         if snd.target_has[i] == snd.cures[curative][affliction] and not aff_found then
           if curative == "panacea" then
             if snd.cures[curative][affliction]:sub(1,4) == "rot_" and snd.checksomeAffs({"woe_curse","shadowsphere",}, 1) then
-                --won't get cured here
+              cecho("&lt;yellow&gt; Cure blocked by woe curse")
             else
               snd.target_cured(snd.cures[curative][affliction])
               aff_found = true
@@ -20640,27 +20642,39 @@ function snd.target_used(curative)
             if not snd.checkAff("dread") then
               snd.target_cured(snd.cures[curative][affliction])
               aff_found = true
+            else
+              cecho("&lt;yellow&gt; Cure blocked by dread")
             end
           elseif curative == "epidermal_head" then
             if snd.cures[curative][affliction] ~= "gloom" then
               snd.target_cured(snd.cures[curative][affliction])
+            else
+              cecho("&lt;yellow&gt; Cure blocked by gloom")
             end
             aff_found = true
           elseif snd.cures[curative][affliction] == "no_caloric" and snd.checkAff("rot_heat") then
-            --nothing happens
+            cecho("&lt;yellow&gt; Cure blocked by rot_heat")
           elseif snd.cures[curative][affliction] == "hellsight" and snd.checkAff("accursed") then
-            --nothing happens
+            cecho("&lt;yellow&gt; Cure blocked by accursed")
           elseif curative == "depressant" and table.contains(snd.circle_affs, snd.target_has[i]) and snd.checksomeAffs({"sealing_circle", "etched_disgust"}, 1) then 
-            --nothing
+            cecho("&lt;yellow&gt; Cure blocked by etched disgust")
           elseif curative == "steroid" and table.contains(snd.triangle_affs, snd.target_has[i]) and snd.checksomeAffs({"sealing_triangle", "etched_joy"}, 1) then 
-            --nothing
+            cecho("&lt;yellow&gt; Cure blocked by etched joy")
           elseif curative == "euphoriant" and table.contains(snd.square_affs, snd.target_has[i]) and snd.checksomeAffs({"sealing_square", "etched_fear"}, 1) then 
-            --nothing
+            cecho("&lt;yellow&gt; Cure blocked by etched fear")
           elseif snd.checkAff("mindfog") and table.contains(snd.mental_affs, snd.target_has[i]) then
-            cecho("&lt;yellow&gt; cure blocked by mindfog")
+            cecho("&lt;yellow&gt; Cure blocked by mindfog")
             return
           else
-            snd.target_cured(snd.cures[curative][affliction])
+            if curative == "focus" and snd.unknownphobia &gt; 0 and #snd.gloomphobialist &gt; 0 and not snd.checksomeAffs({"stupidity","anorexia","epilepsy","mirroring","delirium","peace","paranoia","hallucinations","psychosis","dizziness","indifference","mania","infatuation","laxity","manablight","hatred",}, 1) then
+              if table.contains(snd.target_has, "faintness") then
+                snd.target_cured(snd.gloomphobialist[1])
+                table.remove(snd.gloomphobialist, 1)
+                snd.unknownphobia = snd.unknownphobia - 1
+              end
+            else
+              snd.target_cured(snd.cures[curative][affliction])
+            end
             aff_found = true
           end
         end
@@ -26498,6 +26512,8 @@ end</script>
     Trammel = function(target)
                 if snd.reboundingTimer then killTimer(snd.reboundingTimer) end
                 snd.target_got("arrhythmia")
+                snd.target_got("stun")
+                tempTimer(.5, [[snd.target_cured("stun")]])
               end,
       Squeeze = function(target, limb)
                 if limb == "torso" then
@@ -46063,10 +46079,12 @@ function snd.revenant_bash()
 end
 
 function snd.runecarver_bash()
-  hp = 100*(gmcp.Char.Vitals.hp/gmcp.Char.Vitals.maxhp)
-  shadowprice = tonumber(gmcp.Char.Vitals.spiritpact)
+  local hp = 100*(gmcp.Char.Vitals.hp/gmcp.Char.Vitals.maxhp)
+  local shadowprice = tonumber(gmcp.Char.Vitals.spiritpact)
+  local pactLimit = snd.defenses.def_hex_preservation.state == "deffed" and 4 or 3
+  local pactWithinLimit = shadowprice &lt; pactLimit
   
-  if tonumber(snd.repay) == 0 and hp &gt; 55 and shadowprice &gt; 0 and snd.not_aff("recklessness") then
+  if tonumber(snd.repay) &lt; 1 and hp &gt; 55 and shadowprice &gt; 2 and not snd.have_aff("recklessness") then
     battack = "hex obeisance"..snd.sep
 	end  
     
@@ -46077,7 +46095,7 @@ function snd.runecarver_bash()
   --elseif snd.defenses.def_reflection.state == "deffed" and #snd.group &lt; 1 then
   -- let the reflection do its job
   else
-    if tonumber(gmcp.Char.Vitals.spiritpact) &lt; 4  then
+    if pactWithinLimit then
       battack = battack.."spiritpact malady "..snd.bashing.target
     else
       battack = battack.."hex malady " ..snd.bashing.target
@@ -46095,10 +46113,11 @@ function snd.sciomancer_bash()
     
   if hp &lt;= 60 and snd.reflection_charge &gt; 0 and snd.defenses.def_reflection.state ~= "deffed" then
     battack = battack.."cast reflection"  
-  elseif (hp &lt;= 65 or tonumber(gmcp.Char.Vitals.bleeding) &gt; 700) and snd.shield_check then
-    battack = battack.."touch shield"
-  --elseif snd.defenses.def_reflection.state == "deffed" and #snd.group &lt; 1 then
-  -- let the reflection do its job
+  elseif (hp &lt;= 65 or tonumber(gmcp.Char.Vitals.bleeding) &gt; 700) and snd.defenses.def_reflection.state ~= "deffed" then
+    if snd.shield_check then
+      battack = "touch shield"
+    end
+  elseif snd.defenses.def_reflection.state == "deffed" and hp &lt;= 80 then
   else
     if tonumber(gmcp.Char.Vitals.shadowprice) &lt; 4  then
       battack = battack.."shadowprice fever "..snd.bashing.target
@@ -46213,7 +46232,7 @@ function snd.tidesage_bash()
   mp = 100*(gmcp.Char.Vitals.mp/gmcp.Char.Vitals.maxmp)
   
   if snd.nopets then
-    battack = "synth call"
+    battack = "synth call"..snd.sep
   end
   
   if snd.balance.momentum and endur&gt;=45 then
