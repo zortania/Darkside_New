@@ -225,6 +225,13 @@ end
 snd.runemarkMajor, snd.runemarkMinor = "none", "none"
 snd.current_dodge = "none"
 --snd.parrying.current_parry = "none"
+if gmcp.Char.Defences.List then
+  for _, def in pairs(gmcp.Char.Defences.List) do
+    snd.createDef(def.name)
+    snd.defenses["def_"..def.name].state = "deffed"
+  end
+end
+
 snd.def_needed = false
 </script>
 								<triggerType>0</triggerType>
@@ -353,6 +360,26 @@ end</script>
 									</regexCodePropertyList>
 								</Trigger>
 								<Trigger isActive="yes" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
+									<name>Milestones half residual</name>
+									<script>snd.def_def("milestones_half_residual")</script>
+									<triggerType>0</triggerType>
+									<conditonLineDelta>0</conditonLineDelta>
+									<mStayOpen>0</mStayOpen>
+									<mCommand></mCommand>
+									<packageName></packageName>
+									<mFgColor>#ff0000</mFgColor>
+									<mBgColor>#ffff00</mBgColor>
+									<mSoundFile></mSoundFile>
+									<colorTriggerFgColor>#000000</colorTriggerFgColor>
+									<colorTriggerBgColor>#000000</colorTriggerBgColor>
+									<regexCodeList>
+										<string>Your residual energy costs are halved. </string>
+									</regexCodeList>
+									<regexCodePropertyList>
+										<integer>2</integer>
+									</regexCodePropertyList>
+								</Trigger>
+								<Trigger isActive="yes" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
 									<name>alacrity def</name>
 									<script>alacritycount = tonumber(matches[2])
 snd.def_def("alacrity")</script>
@@ -438,13 +465,10 @@ end</script>
 								</Trigger>
 								<Trigger isActive="yes" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
 									<name>Manifestation Chimeras</name>
-									<script>--local chimeras = matches[2]:split(" and ")
---for _, chimera in pairs(chimeras) do
---  snd.def_def(chimera.."_chimera")
---end
-snd.def_def(matches[2].."_chimera")
-snd.def_def(matches[3].."_chimera")
-snd.def_def(matches[4].."_chimera")</script>
+									<script>local chimeras = matches[2]:gsub(" and ",", "):gsub(",,",","):split(", ")
+for _, chimera in pairs(chimeras) do
+  snd.def_def(chimera.."_chimera")
+end</script>
 									<triggerType>0</triggerType>
 									<conditonLineDelta>0</conditonLineDelta>
 									<mStayOpen>0</mStayOpen>
@@ -456,7 +480,7 @@ snd.def_def(matches[4].."_chimera")</script>
 									<colorTriggerFgColor>#000000</colorTriggerFgColor>
 									<colorTriggerBgColor>#000000</colorTriggerBgColor>
 									<regexCodeList>
-										<string>^You have consumed and chimerized the following: (.+), (.+), and (.+)\.$</string>
+										<string>^You have consumed and chimerized the following: (.+)\.$</string>
 									</regexCodeList>
 									<regexCodePropertyList>
 										<integer>1</integer>
@@ -632,18 +656,20 @@ snd.tacticiancount = tonumber(matches[2])</script>
 							</Trigger>
 							<Trigger isActive="yes" isFolder="no" isTempTrigger="no" isMultiline="yes" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="yes" isColorTriggerFg="no" isColorTriggerBg="no">
 								<name>defline gain</name>
-								<script>for i in pairs(snd.defenses) do
-  if snd.defenses[i].defense == multimatches[2][2] then
-    if snd.toggles.gags then
-      deleteFull()
-    end
-    snd.def_gain(i)
-  end
+								<script>local defense = multimatches[2][2]
+snd.createDef(defense)
+if snd.toggles.gags then
+  deleteLine()
 end
-if multimatches[2][2] == "speed" then
+snd.def_gain("def_"..defense)
+if snd.defenses["def_"..defense].stacks then
+  snd.defenses["def_"..defense].stacks = 0
+end
+
+if defense == "speed" then
   snd.speedcoming = false
 end
-if multimatches[2][2] == "tacticianmark" then 
+if defense == "tacticianmark" then 
   snd.tacticiancount = 3
   snd.tactician = true
 end</script>
@@ -668,22 +694,28 @@ end</script>
 							</Trigger>
 							<Trigger isActive="yes" isFolder="no" isTempTrigger="no" isMultiline="yes" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="yes" isColorTriggerFg="no" isColorTriggerBg="no">
 								<name>defline strip</name>
-								<script>for i in pairs(snd.defenses) do
-  if snd.defenses[i].defense == multimatches[2][2] then
-    if snd.toggles.gags then
-      deleteFull()
-    end
-    if multimatches[2][2] == "efficiency" or multimatches[2][2] == "alacrity" then
-      snd.efficiency = false
-      snd.efficiencycount = ""
-    end
-    snd.def_take(i)
-    if (multimatches[2][2] == "contempt" or multimatches[2][2] == "swagger") and snd.have_aff("paresis") then
-      snd.aff_remove("paresis")
-    end
-  end
+								<script>local defense = multimatches[2][2]
+snd.createDef(defense)
+
+if snd.toggles.gags then
+  deleteLine()
 end
-if multimatches[2][2] == "swagger" or multimatches[2][2] == "contempt" or multimatches[2][2] == "reflection" or multimatches[2][2] == "mindseye" or multimatches[2][2] == "momentum" or multimatches[2][2] == "catalyst" or multimatches[2][2] == "rebounding" or multimatches[2][2] == "nimbleness" then
+
+snd.def_take("def_"..defense)
+
+if snd.defenses["def_"..defense].stacks then
+  snd.defenses["def_"..defense].stacks = 0
+end
+
+if defense == "efficiency" then
+  snd.efficiency = false
+  snd.efficiencycount = ""
+end
+if defense == "swagger" and snd.have_aff("paresis") then
+  snd.aff_remove("paresis")
+end
+    
+if defense == "swagger" or defense == "reflection" or defense == "mindseye" or defense == "hightide" or defense == "boosting" or defense == "rebounding" or defense == "nimbleness" then
 else
   snd.def_needed = true
 end</script>
@@ -1019,7 +1051,8 @@ end
 								</Trigger>
 								<Trigger isActive="yes" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
 									<name>Earthenform start</name>
-									<script>cecho(" &lt;red&gt;Channeling Starting!")</script>
+									<script>cecho(" &lt;red&gt;Channeling Starting!")
+snd.off()</script>
 									<triggerType>0</triggerType>
 									<conditonLineDelta>0</conditonLineDelta>
 									<mStayOpen>0</mStayOpen>
@@ -1042,7 +1075,8 @@ end
 								<Trigger isActive="yes" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
 									<name>Earthenform finish</name>
 									<script>cecho(" &lt;red&gt;Channeling Done")
-send("firstaid on")</script>
+send("firstaid on")
+snd.on()</script>
 									<triggerType>0</triggerType>
 									<conditonLineDelta>0</conditonLineDelta>
 									<mStayOpen>0</mStayOpen>
@@ -5162,7 +5196,6 @@ end</script>
 										<string>A sharp-toothed gremlin's eyes gleam as it slams its head into your knee, shattering it and knocking you off-balance.</string>
 										<string>^(\w+) reaches out and grabs your leg, which almost gives way underneath you as it shrivels feebly away\.$</string>
 										<string>You stumble slightly as your left leg shrivels into a useless appendage.</string>
-										<string>You slowly hobble</string>
 										<string>You stumble slightly as your right leg shrivels into a useless appendage.</string>
 									</regexCodeList>
 									<regexCodePropertyList>
@@ -5172,7 +5205,6 @@ end</script>
 										<integer>3</integer>
 										<integer>1</integer>
 										<integer>3</integer>
-										<integer>2</integer>
 										<integer>3</integer>
 									</regexCodePropertyList>
 								</Trigger>
@@ -14943,6 +14975,7 @@ end</script>
 									<string>A dark wind howls as the realm's elemental</string>
 									<string>Screams of terror echo from</string>
 									<string>The Putoran volcano shudders and spews smoke as a portion</string>
+									<string>disperses in a haze of ylem energy.</string>
 								</regexCodeList>
 								<regexCodePropertyList>
 									<integer>1</integer>
@@ -14980,6 +15013,7 @@ end</script>
 									<integer>2</integer>
 									<integer>2</integer>
 									<integer>2</integer>
+									<integer>0</integer>
 								</regexCodePropertyList>
 							</Trigger>
 							<Trigger isActive="yes" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="yes" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
@@ -15591,7 +15625,7 @@ end</script>
       end
     end
   end
-  if #snd.gathering &gt; 0 then
+  if #snd.gathering &gt; 0 and not snd.toggles.attacking then
     snd.loot_it()
   end
   if snd.toggles.bashing then
@@ -16374,7 +16408,7 @@ if gmcp.Room.Info.area == "The Forgotten Mausoleum" and reanimators[matches[2]] 
   snd.reanimateTimer = tempTimer(1.7, function() snd.waitingOnReanimation = false snd.bashing_function() end)
 else
   snd.waiting.queue = false
-  --enableTimer("looktimer")
+  enableTimer("looktimer")
   snd.untarget()
 end
 snd.bash_shielded = false</script>
@@ -16590,7 +16624,10 @@ snd.resummon = false</script>
 						<name>resummon</name>
 						<script>if snd.toggles.bashing or snd.toggles.fasthunt then
   if matches[2] == "a massive elemental" then
-    if snd.class ~= "None" then
+    if snd.class ~= "Tidesage" then
+      snd.send("summon elemental")
+      expandAlias("aa")
+    elseif snd.class ~= "None" then
       snd.send("summon elemental")--..snd.sep.."qeb kill elemental"
     else
       snd.send("summon elemental"..snd.sep.."qeb aetherial spiral elemental")
@@ -16923,6 +16960,7 @@ end</script>
 						<script>if snd.toggles.bashing or snd.toggles.fasthunt then
   snd.resummon = true
   snd.send("drain globe"..snd.sep.."summon elemental")
+  expandAlias("aa")
   snd.localcount = snd.localcount+1
   if snd.localcount &gt; 3 then
     disableTrigger("Redrain")
@@ -19950,7 +19988,7 @@ end</script>
   snd.target_got("shock")
   snd.affTimers.start("shock", 20, true)
   if snd.health_percent &gt; 25 then
-    snd.health_percent = 25
+    snd.health_percent = snd.health_percent * .25
   end
 end</script>
 							<triggerType>0</triggerType>
@@ -25904,7 +25942,7 @@ end
 										<colorTriggerBgColor>#000000</colorTriggerBgColor>
 										<regexCodeList />
 										<regexCodePropertyList />
-										<Trigger isActive="yes" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
+										<Trigger isActive="no" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
 											<name>Maul Hit Confirmation</name>
 											<script>-- The actual limb damage values may fluctuate. Using 7.5% as it is average.
 snd.last_hit_limb = matches[3]
@@ -35555,7 +35593,7 @@ disableTrigger("Tenacity Devastate")</script>
 										<integer>1</integer>
 									</regexCodePropertyList>
 								</Trigger>
-								<Trigger isActive="no" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
+								<Trigger isActive="yes" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
 									<name>Fury Shatter Second Aff</name>
 									<script>if matches[2] == snd.target then
 
@@ -41902,7 +41940,7 @@ end</script>
 										<integer>1</integer>
 									</regexCodePropertyList>
 								</Trigger>
-								<Trigger isActive="no" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
+								<Trigger isActive="yes" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
 									<name>Barrage hit confirmation</name>
 									<script>if matches[2] == snd.target then
  snd.barrageCounter = snd.barrageCounter + 1
@@ -45177,6 +45215,7 @@ snd.setpassive = false</script>
 								<string>You order a shambling myconid to assume a passive stance.</string>
 								<string>You order a war-painted orel to assume a passive stance.</string>
 								<string>You order a gloom-stalking owlbear to assume a passive stance.</string>
+								<string>A gloom-stalking owlbear seems to settle down.</string>
 							</regexCodeList>
 							<regexCodePropertyList>
 								<integer>3</integer>
@@ -45193,6 +45232,7 @@ snd.setpassive = false</script>
 								<integer>3</integer>
 								<integer>3</integer>
 								<integer>3</integer>
+								<integer>0</integer>
 								<integer>0</integer>
 								<integer>0</integer>
 								<integer>0</integer>
@@ -49687,7 +49727,7 @@ end</script>
 										<integer>1</integer>
 									</regexCodePropertyList>
 								</Trigger>
-								<Trigger isActive="yes" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
+								<Trigger isActive="no" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
 									<name>Stuffing</name>
 									<script>snd.send("qeb get stuffing")</script>
 									<triggerType>0</triggerType>
@@ -49709,7 +49749,7 @@ end</script>
 										<integer>0</integer>
 									</regexCodePropertyList>
 								</Trigger>
-								<Trigger isActive="yes" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
+								<Trigger isActive="no" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
 									<name>Drumstick</name>
 									<script>snd.send("qeb get drumstick")</script>
 									<triggerType>0</triggerType>
@@ -51673,7 +51713,7 @@ end</script>
 								<integer>3</integer>
 							</regexCodePropertyList>
 						</Trigger>
-						<Trigger isActive="yes" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="yes" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
+						<Trigger isActive="no" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="yes" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
 							<name>Gobble gobble</name>
 							<script>snd.send("qeb kill hobgobbler")</script>
 							<triggerType>0</triggerType>
@@ -59995,7 +60035,7 @@ end</script>
 							<integer>2</integer>
 						</regexCodePropertyList>
 					</Trigger>
-					<TriggerGroup isActive="no" isFolder="yes" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
+					<TriggerGroup isActive="yes" isFolder="yes" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
 						<name>Give Corpses</name>
 						<script></script>
 						<triggerType>0</triggerType>
@@ -60909,7 +60949,7 @@ end</script>
 							<integer>0</integer>
 						</regexCodePropertyList>
 					</Trigger>
-					<Trigger isActive="yes" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
+					<Trigger isActive="no" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
 						<name>Stop for that hobgobbler</name>
 						<script>--if not snd.toggles.bashing then
   if not mmp.paused then
@@ -60945,7 +60985,7 @@ end</script>
 							<integer>0</integer>
 						</regexCodePropertyList>
 					</Trigger>
-					<Trigger isActive="yes" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
+					<Trigger isActive="no" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
 						<name>Move along after hobs</name>
 						<script>if snd.toggles.bashing or #snd.gathering &lt; 1 then
   if mmp.paused then
