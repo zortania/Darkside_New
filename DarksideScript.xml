@@ -2645,7 +2645,7 @@ function gmcp_items()
     end
     if item == "some gold sovereigns" and #snd.items[item] &gt;= 1 then
       table.insert(snd.gathering, "sovereigns")
-    elseif string.find(item, "shrine") or string.find(item, "arbor") or string.find(item, "totem") or string.find(item, "monument") or string.find(item, "altar") then
+    elseif string.find(item, "shrine") or string.find(item, "effigy") or string.find(item, "arbor") or string.find(item, "totem") or string.find(item, "monument") or string.find(item, "altar") then
       -- Make sure tables actually exist.
       shrine_list[item] = shrine_list[item] or {}
       -- Get some basic data.
@@ -2857,7 +2857,7 @@ snd.registerEvent("SunderGMCPRoomAddPlayer", "gmcp.Room.AddPlayer", gmcp_people_
     end
   end
   
-  if snd.class == "Alchemist" or snd.class == "Shaman" or snd.class == "Luminary" or snd.class == "Runecarver" or snd.class == "Tidesage" then
+  if snd.class == "Zealot" or snd.class == "Wayfarer" or snd.class == "Shaman" or snd.class == "Luminary" or snd.class == "Runecarver" or snd.class == "Tidesage" then
     if snd.toggles.generics and snd.toggles.fasthunt then
       snd.toggle("generics")
     end
@@ -12662,9 +12662,9 @@ def_greenheart = "on",
 --def_endure = "on",
 def_mountaineer = "on",
 --def_dustcoat = "on",
---def_resilience = "on",
---def_desolation = "on",
---def_circulation = "on",
+def_resilience = "on",
+def_desolation = "on",
+def_circulation = "on",
 --def_blindsense = "on",
 },
 
@@ -16039,6 +16039,7 @@ snd.rebuke_limb = "none"
 snd.hackles = true
 snd.recover = true
 snd.wrath = true
+snd.theirrebuke_limb = "none"
 
 snd.limbs = {}
 snd.parried_limb = snd.parried_limb or "none"
@@ -21102,6 +21103,7 @@ function snd.reset_target()
   snd.hackles = true
   snd.recover = true
   snd.wrath = true
+  snd.theirrebuke_limb = "none"
  
   --Bloodborn/Ascendril
   snd.flamewreathed = {limb = "", resonance = ""}
@@ -27096,18 +27098,23 @@ end</script>
              end,
     Anklepin = function(target)
                snd.target_got("sore_ankle")
+               snd.theirrebuke_limb = "none"
              end,
     Jawcrack = function(target)
                snd.target_got("watery_eyes")
+               snd.theirrebuke_limb = "none"
              end,
     Descent = function(target)
                snd.target_got("backstrain")
+               snd.theirrebuke_limb = "none"
              end,                          
     Wristlash = function(target)
                snd.target_got("sore_wrist")
+               snd.theirrebuke_limb = "none"
              end,
     Uprise = function(target)
                snd.target_got("whiplash")
+               snd.theirrebuke_limb = "none"
              end,
     Blitz = function(target, conditional)
               snd.blitz = true
@@ -27178,10 +27185,12 @@ end</script>
                end,   
     
     Trammel = function(target, limb)
+               snd.theirrebuke_limb = "none"
       snd.target_got(limb:gsub(" ","_").."_amputated")
       snd.took_limb_dmg(limb, 2.5)
     end,     
     Whipburst = function(target, cond)
+      snd.theirrebuke_limb = "none"
       if cond == "flame" then
         snd.addFlamestack(target, 1)
       end
@@ -46085,16 +46094,21 @@ end
 function snd.wayfarer_bash()
   hp = 100*(gmcp.Char.Vitals.hp/gmcp.Char.Vitals.maxhp)
   
-  if hp &lt;=40 and snd.shield_check then
-    if hasSkill("Sustain") then
-      battack = "fury sustain"
-    else
-      battack = "touch shield"
+  if tonumber(gmcp.Char.Vitals.fury) &gt;= 20 and (hp &lt;= 60 or tonumber(gmcp.Char.Vitals.bleeding) &gt; 700) then
+    battack = "fury sustain"..snd.sep
+  end
+  
+  if hp &lt;= 60 and snd.reflection_charge &gt; 0 and snd.defenses.def_reflection.state ~= "deffed" then
+    battack = battack.."point wand at me"  
+  elseif (hp &lt;= 65 or tonumber(gmcp.Char.Vitals.bleeding) &gt; 700) and snd.defenses.def_reflection.state ~= "deffed" then
+    if snd.shield_check then
+      battack = battack.."touch shield"
     end
-  elseif hp &lt;= 70 then
-    battack = "fury sustain"..snd.sep.."axe chop "..snd.bashing.target
+  elseif snd.defenses.def_reflection.state == "deffed" and hp &lt;= 80 then
+  elseif snd.bash_shielded then
+    battack = battack.."axe devastate "..snd.bashing.target
   else
-    battack = "axe chop "..snd.bashing.target
+    battack = battack.."axe chop "..snd.bashing.target
   end
 end
 
