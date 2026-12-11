@@ -3144,6 +3144,20 @@ demonwalker:usage(matches[1])
 						</Alias>
 					</AliasGroup>
 				</AliasGroup>
+				<Alias isActive="no" isFolder="no">
+					<name>Fixing</name>
+					<script>send("sing halcyon")</script>
+					<command></command>
+					<packageName></packageName>
+					<regex>^say voltda$</regex>
+				</Alias>
+				<Alias isActive="no" isFolder="no">
+					<name>Fixing 2</name>
+					<script>send("sing halcyon")</script>
+					<command></command>
+					<packageName></packageName>
+					<regex>^say duanathar$</regex>
+				</Alias>
 			</AliasGroup>
 			<AliasGroup isActive="yes" isFolder="yes">
 				<name>Aetolia Exploration</name>
@@ -8140,6 +8154,207 @@ end			   </script>
 								<packageName></packageName>
 								<regex>^bleed$</regex>
 							</Alias>
+							<Alias isActive="yes" isFolder="no">
+								<name>Limbs</name>
+								<script>--ignore what i just said, i just slaughter if they have 2 missing lock affs and dont have clumsiness
+--grim says don't use devastate for rebounding because axe return times/bal are bad
+if snd.class == "Wayfarer" then 
+
+	snd.starting_attack()
+	function snd.attack_function()
+		
+		if not snd.waiting.queue then
+	
+			local string = "wipe left"..snd.sep.."wipe right"..snd.sep -- we'll load this with our attack string
+			local call = "" -- and this with our affliction call
+			local touse = {}
+			local tohit = {}
+			local extraaff = "allergies"
+			if snd.cureset == "templar" then
+				extraaff = "weariness"
+			end
+			local missing = snd.missingAff("stupidity/paresis/anorexia/asthma/slickness", "/")
+			local shatter = false
+			local boostshatter = false
+			local enrage = false
+			local limb_tohit = ""
+			local execute_check = false
+			local distract = false
+			if gmcp.Char.Vitals.ability_bal == "1" and tonumber(gmcp.Char.Vitals.fury) &gt;=30 then
+				distract = true
+			end  
+			snd.softlocked = false
+			if snd.checkAff("asthma") and (snd.checkAff("paresis") or snd.checkAff("paralysis")) and (snd.checkAff("slickness") or snd.checkAff("slough")) and (snd.checkAff("anorexia") or snd.checkAff("destroyed_throat")) then
+				snd.softlocked = true
+			end
+		
+			if tonumber(gmcp.Char.Vitals.fury) &gt;=40 then
+				shatter = true -- spam it
+			else
+				shatter = false
+			end
+
+			if tonumber(gmcp.Char.Vitals.fury) &gt;=60 then
+				boostshatter = true -- spam it
+			else
+				boostshatter = false
+			end
+
+			if tonumber(gmcp.Char.Vitals.fury) &gt;=50 then
+				enrage = true
+			else
+				enrage = false
+			end
+    
+			if not snd.can_axe() then return end
+      
+				snd.giving = {
+					"feeble_arms",
+					"feeble_legs",
+					"paresis",
+					"clumsiness",
+					"ringing_ears",
+					"vomiting",
+					"allergies",
+					"asthma",
+					"slickness",
+					"anorexia",
+					"weariness",
+					"stupidity",
+					"disfigurement",
+					"dizziness",
+					"haemophilia",
+					"recklessness",
+					"peace",
+					"shyness",
+				}
+    
+			if #missing == 2 and not snd.used.shield and not snd.used.rebounding then
+				venom = snd.effects[missing[1]]
+			elseif #missing == 1 and not snd.used.shield then
+				venom = snd.effects[missing[1]]
+			end
+		
+			for i in ipairs(snd.giving) do
+				if not snd.checkAff(snd.giving[i]) then
+					if not table.contains(touse, snd.giving[i]) then 
+						table.insert(touse, snd.giving[i])
+					end
+				end
+			end
+        
+			for i in ipairs(touse) do
+				table.insert(tohit, snd.effects[touse[i]])
+			end
+		
+			while #tohit &lt; 3 do
+			  table.insert(tohit, snd.effects[extraaff])
+			end
+			
+			snd.giving_limbs = {"right leg", "head", "left leg", "left arm"}
+			
+			local limb_tohit = ""
+			if not snd.checkAff("head_broken") and (snd.parried_limb ~= "head" or snd.no_parry() or snd.defenses.def_pierce.state == "deffed") then
+				limb_tohit = "head"
+			elseif (snd.parried_limb ~= "left leg" or snd.no_parry() or snd.defenses.def_pierce.state == "deffed") and not snd.checkAff("left_leg_broken") then
+				limb_tohit = "left leg"
+			elseif (snd.parried_limb ~= "right leg" or snd.no_parry() or snd.defenses.def_pierce.state == "deffed") and not snd.checkAff("right_leg_broken") then
+				limb_tohit = "right leg"
+			elseif (snd.parried_limb ~= "right arm" or snd.no_parry() or snd.defenses.def_pierce.state == "deffed") and not snd.checkAff("right_arm_broken") then
+				limb_tohit = "right arm"
+			elseif (snd.parried_limb ~= "left arm" or snd.no_parry() or snd.defenses.def_pierce.state == "deffed") and not snd.checkAff("left_arm_broken") then
+				limb_tohit = "left arm"
+			elseif (snd.parried_limb ~= "torso" or snd.no_parry() or snd.defenses.def_pierce.state == "deffed") and not snd.checkAff("torso_broken") then
+				limb_tohit = "torso"
+			else
+				limb_tohit = ""
+			end   
+		  
+			if string.find(gmcp.Char.Vitals.wield_left, "axe") and string.find(gmcp.Char.Vitals.wield_right, "axe") then
+				axenumbers = 2
+			elseif not string.find(gmcp.Char.Vitals.wield_left, "axe") and string.find(gmcp.Char.Vitals.wield_right, "axe") then
+				axenumbers = 1
+			elseif string.find(gmcp.Char.Vitals.wield_left, "axe") and not string.find(gmcp.Char.Vitals.wield_right, "axe") then
+				axenumbers = 1  
+			elseif not string.find(gmcp.Char.Vitals.wield_left, "axe") and not string.find(gmcp.Char.Vitals.wield_right, "axe") then
+				axenumbers = 0   
+			end	 
+		
+			if snd.used.shield then
+				string = "touch hammer "..snd.target
+			elseif (snd.checkAff("dome") or snd.checkAff("barrier")) then
+				if tonumber(axenumbers) &gt; 1 then
+					string = "axe whirlwind curare"..snd.sep
+				elseif tonumber(gmcp.Char.Vitals.fury) &gt; 79 then
+					string = "fury REVERBERATE "..snd.target.." boost"..snd.sep
+				else
+					echo("do nothing")
+					return
+				end
+			elseif snd.used.rebounding then
+				string = "axe devastate "..snd.target.." "..tohit[1]
+				call = "wt Afflicting "..snd.target..": "..tohit[1]..snd.sep
+			elseif snd.checksomeAffs({"right_leg_broken", "left_leg_broken", "right_arm_broken", "left_arm_broken"}, 1) and snd.checkAff("fallen") and snd.checkAff("head_broken") then
+				string = "axe execute "..snd.target
+			elseif snd.checksomeAffs({"right_leg_broken", "left_leg_broken", "right_arm_broken", "left_arm_broken"}, 1) and not snd.checkAff("fallen") and snd.checkAff("head_broken") then
+				string = "axe sweep "..snd.target
+			else
+				if snd.used.rebounding then
+					string = string.."axe devastate "..snd.target.." "..tohit[1]
+					call = "wt Afflicting "..snd.target..": "..tohit[1]..snd.sep
+				elseif not snd.checkAff("left_leg_crippled") and ((snd.parried_limb ~= "left leg" and snd.last_struck_limb ~= "left leg") or snd.no_parry() or distract) then
+					string = string.."axe cripple "..snd.target.." left leg"..snd.sep
+				elseif not snd.checkAff("right_leg_crippled")and ((snd.parried_limb ~= "right leg" and snd.last_struck_limb ~= "right leg") or snd.no_parry() or distract) then
+					string = string.."axe cripple "..snd.target.." right leg"..snd.sep
+				else
+					string = string.."axe chop "..snd.target.." "..limb_tohit.." "..tohit[1]..snd.sep
+					call = "wt Afflicting "..snd.target..": "..tohit[1]..snd.sep
+				end
+			end
+      
+			if string:find("chop") and distract and tonumber(gmcp.Char.Vitals.fury) &gt;=50 then
+				string = "fury distract "..snd.target.." boost"..snd.sep..string
+			elseif string:find("chop") and distract then
+				string = "fury distract "..snd.target..snd.sep..string
+			elseif tonumber(gmcp.Char.Vitals.fury) &gt;= 40 and snd.checksomeAffs({"paralysis","paresis","anorexia","slickness","asthma","lethargy","exhaustion"}, 3) then
+				if boostshatter then
+					string = "fury shatter "..snd.target.." boost"..snd.sep..string
+				else
+					string = "fury shatter "..snd.target..snd.sep..string
+				end
+			elseif tonumber(gmcp.Char.Vitals.fury) &gt;= 30 then
+				if not snd.checkAff("exhaustion") then
+					string = "fury exhaust "..snd.target..snd.sep..string
+				elseif not snd.checkAff("lethargy") then
+					string = "fury halt "..snd.target..snd.sep..string
+				elseif (snd.eqbal_timer_check("focus", 2.26) or snd.eqbal_timer_check("tree", 3) or snd.eqbal_timer_check("fitness", 4)) and not snd.checkAff("weariness") and snd.checkAff("asthma") then
+					string = "fury shake "..snd.target..snd.sep..string
+				end
+			end
+		
+			if tonumber(gmcp.Char.Vitals.fury) &gt;=50 and not snd.enraged and snd.checkAff("sensitivity") and snd.canenrage then
+				string = "fury enrage "..snd.sep..string
+			end
+
+			if snd.toggles.affcalling and not snd.target_gone then
+				string = call..string
+			end
+		
+			if string ~= snd.last_attack and not snd.waiting.queue then
+				snd.last_attack = string
+				snd.attack(snd.last_attack)
+				snd.waiting.queue = true
+				tempTimer(snd.delay(), [[snd.waiting.queue = false]])
+			end
+		end
+	end
+		
+snd.attack_function()
+end</script>
+								<command></command>
+								<packageName></packageName>
+								<regex>^limbs$</regex>
+							</Alias>
 						</AliasGroup>
 						<AliasGroup isActive="yes" isFolder="yes">
 							<name>1v1</name>
@@ -8633,7 +8848,7 @@ snd.attack_function()
 end</script>
 								<command></command>
 								<packageName></packageName>
-								<regex>^limbs$</regex>
+								<regex>^kll2$</regex>
 							</Alias>
 							<Alias isActive="no" isFolder="no">
 								<name>Old 1v1 Lock into Slaughter</name>
