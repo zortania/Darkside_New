@@ -554,7 +554,7 @@ survive = false,
 automount = false,
 domeswap = true,
 gathering = "auto",
-targetrune = false,
+targetrune = true,
 followbash = false,
 highlights = true,
 safeListening = true,
@@ -567,6 +567,7 @@ mindseye = false,
 reboundingtime = 5.9,
 selfishness = false,
 autoarmor = false,
+helpup = false,
 
 }</script>
 						<eventHandlerList />
@@ -675,7 +676,8 @@ dome = {info = "Do you want Sunder to auto dome for you?", command = "toggle dom
 auto_reject = {info = "Should we auto reject lust attempts?", command = "toggle reject"},
 prism = {info = "Do you want to prism/triplicate bash?", command = "toggle prism"},
 enrich = {info = "Do you want to enrich while you bash?", command = "toggle enrich"},
-diagaffs = {info = "How many hidden afflictions do you want to diagnose at?", command = "diagaffs &lt;#&gt;"}
+diagaffs = {info = "How many hidden afflictions do you want to diagnose at?", command = "diagaffs &lt;#&gt;"},
+helpup = {info = "Let's help our allies stand back up", command = "toggle helpup"}
 }</script>
 						<eventHandlerList />
 					</Script>
@@ -2859,24 +2861,24 @@ snd.registerEvent("SunderGMCPRoomAddPlayer", "gmcp.Room.AddPlayer", gmcp_people_
   
   if snd.class == "Wayfarer" or snd.class == "Shaman" or snd.class == "Luminary" or snd.class == "Runecarver" or snd.class == "Tidesage" then
     if snd.toggles.generics and snd.toggles.fasthunt and #snd.group &gt;= 1 then
-      snd.toggle("generics")
+      snd.toggles.generics = false
     end
   else
     if gmcp.Room.Info.area == "the Bonro Sands" and snd.toggles.generics then
-      snd.toggle("generics")
+      snd.toggles.generics = false
     elseif gmcp.Room.Info.area == "Tcanna Island" and snd.toggles.generics then
-      snd.toggle("generics")
+      snd.toggles.generics = false
     elseif gmcp.Room.Info.area == "The Forgotten Mausoleum" and snd.toggles.generics then
-      snd.toggle("generics")
+      snd.toggles.generics = false
     elseif gmcp.Room.Info.area == "Dun Fortress" and snd.toggles.generics then
-      snd.toggle("generics")
+      snd.toggles.generics = false
     elseif gmcp.Room.Info.area == "Qor Qogol" and snd.toggles.generics then
-      snd.toggle("generics")
+      snd.toggles.generics = false
     elseif gmcp.Room.Info.area == "the Shattered Vortex" and snd.toggles.generics then
-      snd.toggle("generics")
+      snd.toggles.generics = false
     elseif not snd.toggles.generics then
       if gmcp.Room.Info.area ~= "Dun Fortress" and gmcp.Room.Info.area ~= "the Shattered Vortex" and gmcp.Room.Info.area ~= "Qor Qogol" and gmcp.Room.Info.area ~= "The Forgotten Mausoleum" and gmcp.Room.Info.area ~= "Tcanna Island" and gmcp.Room.Info.area ~= "Dun Fortress" and gmcp.Room.Info.area ~= "Qor Qogol" then
-        snd.toggle("generics")
+        snd.toggles.generics = false
       end
     end
   end
@@ -3274,7 +3276,7 @@ function snd.do_queue()
           snd.do_recover()
         end
         if (snd.class == "Sciomancer" or snd.class == "Runecarver") and snd.leech_check() then
-          snd.do_sleech()
+          snd.do_leech()
         end
         if (snd.class == "Teradrim" or snd.class == "Tidesage") and snd.absorb_check() then
           snd.do_absorb()
@@ -5672,7 +5674,7 @@ function snd.do_vein()
   
       if snd.class == "Bloodborn" then
         snd.send("well vein")
-        echo("(nature panacea)")
+        echo("(well vein)")
       else
         snd.send("fulcrum restore")
         echo("(fulcrum restore)")        
@@ -8962,6 +8964,8 @@ function snd.registerCityMarks()
 end
 
 local specialExits = {
+  -- fancy wings room
+
   --fengard exits
   { from = 19719, to = 19089, command = [=[script: send("touch carving") mmp.customwalkdelay(2)]=],                                        locked = false, weight = 0 },
   { from = 19089, to = 19719, command = [=[script: send("touch carving") mmp.customwalkdelay(2)]=],                                        locked = false, weight = 0 },
@@ -16034,6 +16038,7 @@ snd.axeflying = false
 snd.assaultlimb = "none"
 snd.canenrage = true
 snd.usedtoss = false
+snd.surviving = true
 
 -- Zealot / Ravager
 
@@ -24796,6 +24801,16 @@ end</script>
       snd.waiting.queue = false
       enableTrigger("Weapon Hit Confirmation")
               end,
+   Betray = function(target, defense)
+      if defense == "shield" then snd.used.shield = false end
+      if defense == "rebounding" then snd.used.rebounding = false end
+      if defense == "speed" then snd.target_got("no_speed") end
+      if defense == "failure" then
+        snd.target_got("no_speed"); snd.used.rebounding = false; snd.used.shield = false
+      end
+      snd.waiting.queue = false
+      enableTrigger("Weapon Hit Confirmation")
+              end,
     Extirpate = function(target)
       snd.target_impaled = false
       snd.removeProneStates()
@@ -26099,6 +26114,16 @@ end</script>
       snd.waiting.queue = false
     end,
     Razestrike = function(target, defense)
+      if defense == "shield" then snd.used.shield = false end
+      if defense == "rebounding" then snd.used.rebounding = false end
+      if defense == "speed" then snd.target_got("no_speed") end
+      if defense == "failure" then
+        snd.target_got("no_speed"); snd.used.rebounding = false; snd.used.shield = false
+      end
+      snd.waiting.queue = false
+      enableTrigger("Weapon Hit Confirmation")
+    end,
+    Razeswing = function(target, defense)
       if defense == "shield" then snd.used.shield = false end
       if defense == "rebounding" then snd.used.rebounding = false end
       if defense == "speed" then snd.target_got("no_speed") end
@@ -33178,8 +33203,8 @@ snd.vermin = 0</script>
 {area = "the Three Rock Outpost", level = "60+", targets = {"a huge, scarred wildcat","a beautiful wild horse","a mountain wildcat",  "a wildcat kitten", "a long-haired buffalo", "an enormous Troll bandit","a shifty bandit", "the cave bear, White Ghost"}, items = {"the paw of White Ghost"}},
 {area = "the village of Bihrkaen", level = "60-80", targets = {"a bihrkaen ambusher", "a grotesque snapping turtle", "a mire hound", "a bog hound", "a mire pup", "an alpha female hound", "an alpha male hound"}},
 --{area = "the village of Bihrkaen", level = "60-80", targets = {"Ilumn Mist", "Unlok Houndclaw", "a weary laborer", "a mossy hound", "a sickly carrion crow", "a thin bihrkaen","a bihrkaen ambusher","a bihrkaen huntress","a hulking bihrkaen protector","a horrifying bihrkaen", "a grotesque snapping turtle", "a mire hound", "a bog hound", "a mire pup", "an alpha female hound", "a slender mud adder", "a speckled, brown turtle", "an alpha male hound"}},
---{area = "the Augerweald", level = "65-80", targets = {"an agitated direwolf", "a large, snowy fox", "silver-feathered orel", "a large bhfaol", "a gargantuan Augerweald rabbit", "a tall, white elk", }},
-{area = "the Augerweald", level = "65-80", targets = {"an agitated direwolf",}},
+{area = "the Augerweald", level = "65-80", targets = {"an agitated direwolf", "a large, snowy fox", "a silver-feathered orel", "a large bhfaol", "a gargantuan Augerweald rabbit", "a tall, white elk", }},
+--{area = "the Augerweald", level = "65-80", targets = {"an agitated direwolf",}},
 {area = "the Fractal Bloom", level = "65+", targets = {"a towering crystalline entity", "a slender crystalline entity", "a radiant crystalline entity", "a squat crystalline entity", "a fractured crystalline entity", "a faceted crystalline entity"}}, 
 {area = "the Kalydian Forest", level = "65+", targets = {"a gaunt elk",  "a rabid rabbit", "a ravenous squirrel"}},
 {area = "the Salma Settlement", level = "70-80", targets = {"a busy mage", "a bemused artist", "an engrossed scholar", "an ordinary woman", "a dark-haired woman", "a Salmati guard", "a dark-furred bear", "a Salmati warrior", "a common man", "an energetic child", "an unclean miner", "a wild-eyed scientist"}},
@@ -33574,7 +33599,7 @@ sunder_areaPaths = {
   v72024 = "72452",
   v72025 = "72217",
   v72029 = "72492",
-  v72032 = "72136",
+  v72032 = "72136", --72032
   v72033 = "72484",
   v72034 = "71382",
   v72035 = "72065",
@@ -33675,8 +33700,7 @@ sunder_areaPaths = {
   v72336 = "72040",
   v72337 = "72157",
   v72344 = "72359",
-  v72346 = "72470",
-  v72470 = "72032",
+  v72346 = "72136", --"72470",
   v72347 = "72057",
   v72349 = "72354",
   v72353 = "72349",
@@ -45193,23 +45217,38 @@ snd.global_items = {
 }
 
 snd.global_targets = {
---mirror event
+-- mirror event
 "a scorched Zealot soul-shade",
 "a waxen Sentaari revenant",
 "an empty-eyed Carnifex remnant",
 "a static-drenched Syssin phantom",
 
---halloween survivor
+-- halloween survivor
 "a dark witch",
 "a severed hand",
 "a large floating jack-o'-lantern",
 "a filthy black bat",
 "a massive gargoyle",
 
---event
+-- event
 "a roiling hurricane elemental",
 "a rumbling, living avalanche elemental",
 "a crackling wildfire elemental",
+
+-- celesmas
+        "a wig wearing Tsinkin mage",
+        "an 'armoured' Tsinkin guard",
+        "a giddy Tsinkin attendant",
+        "a filthy Tsinkin jailor",
+        "a festively sparkling Tsinkin ornament",
+        "a festive reindeer calf",
+        "a festive style scroll", 
+        "a festive vox iterator",
+        "a Celesmas-coloured fish in a fish-bowl",
+        "a miniature, frosty snowman",
+        "a wooden toy soldier",
+        "a snowy, big-eared rabbit",
+        "a snowshoe hare adorned with bells",
 
 --elds
 "a billowing dust eld",
@@ -45490,7 +45529,7 @@ function snd.bashing_function()
       wp = 100*(gmcp.Char.Vitals.wp/gmcp.Char.Vitals.maxwp)
       bp = tonumber(gmcp.Char.Vitals.blood)
       
-      if mp &lt;= 60 and snd.balance.wand and hp &gt;= 35 then
+      if mp &lt;= 50 and snd.balance.wand then
         battack = "touch wand"..snd.sep..battack
       end
       
@@ -45498,7 +45537,7 @@ function snd.bashing_function()
         battack = "touch crystal"..snd.sep..battack
       end
       
-      if not snd.balance.crystal and ((tonumber(gmcp.Char.Vitals.hp) &lt; 1350 or tonumber(snd.esthealth) &lt; 1350) and (tonumber(gmcp.Char.Vitals.mp) &gt; 3000 and tonumber(snd.estmana) &gt; 3000)) then
+      if not snd.balance.crystal and hp &lt;= 40 and hp &lt; mp and mp &gt; 50 then
         battack = snd.endgamehealth..snd.sep..battack
       end      
       
@@ -46079,11 +46118,13 @@ function snd.voidseer_bash()
         battack = "VOID ALLEVIATE"
     elseif hp &lt;= 60 and bioessence &gt; 1 and not snd.balance.ethereal then
         battack = "VOID disjoint"
-    elseif (hp &lt;= 65 or tonumber(gmcp.Char.Vitals.bleeding) &gt; 700) then
+    elseif hp &lt;= 60 and snd.reflection_charge &gt; 0 and snd.defenses.def_reflection.state ~= "deffed" then
+        battack = "point wand at me"  
+    elseif (hp &lt;= 65 or tonumber(gmcp.Char.Vitals.bleeding) &gt; 700) and snd.defenses.def_reflection.state ~= "deffed" then
       if snd.shield_check then
         battack = "touch shield"
-      else        
       end
+    elseif snd.defenses.def_reflection.state == "deffed" and hp &lt;= 80 then  
     else
       if bioessence &gt; 1 then
         battack = "foment sadness "..snd.bashing.target..snd.sep.."void aplomb"
@@ -46117,13 +46158,17 @@ function snd.wayfarer_bash()
     battack = "fury sustain"..snd.sep
   end
   
-  if hp &lt;= 60 and snd.reflection_charge &gt; 0 and snd.defenses.def_reflection.state ~= "deffed" then
+  if hp &gt;= 75 and tonumber(gmcp.Char.Vitals.fury) &gt;=50 and not snd.enraged and snd.canenrage and not battack:find("sustain") then
+    battack = "fury enrage"..snd.sep
+  end
+  
+  if hp &lt;= 58 and snd.reflection_charge &gt; 0 and snd.defenses.def_reflection.state ~= "deffed" then
     battack = battack.."point wand at me"  
-  elseif (hp &lt;= 65 or tonumber(gmcp.Char.Vitals.bleeding) &gt; 700) and snd.defenses.def_reflection.state ~= "deffed" then
-    if snd.shield_check then
-      battack = battack.."touch shield"
-    end
-  elseif snd.defenses.def_reflection.state == "deffed" and hp &lt;= 80 then
+  elseif (hp &lt;= 60 or tonumber(gmcp.Char.Vitals.bleeding) &gt; 700) and snd.shield_check then
+    battack = battack.."touch shield"
+  elseif (snd.defenses.def_reflection.state == "deffed" or not snd.shield_check) and hp &lt;= 80 then
+  elseif snd.surviving and not snd.enraged and not snd.canenrage and hp &lt;= 30 then
+    battack = "wayfare survive"
   elseif snd.bash_shielded then
     battack = battack.."axe devastate "..snd.bashing.target
   else

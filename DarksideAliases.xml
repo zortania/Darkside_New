@@ -830,6 +830,13 @@ end</script>
 							<regex>^toggle plants$</regex>
 						</Alias>
 						<Alias isActive="yes" isFolder="no">
+							<name>Helping Up</name>
+							<script>snd.toggle("helpup")</script>
+							<command></command>
+							<packageName></packageName>
+							<regex>^toggle helpup$</regex>
+						</Alias>
+						<Alias isActive="yes" isFolder="no">
 							<name>Cobra bashing</name>
 							<script>snd.toggle("cobra")</script>
 							<command></command>
@@ -2434,7 +2441,8 @@ snd.get_new_target()</script>
 					<regex></regex>
 					<Alias isActive="yes" isFolder="no">
 						<name>Group Route</name>
-						<script>expandAlias("bashpath ashtan, xaanhal, subterranean, mannaseh, zenith, shoals, reef, underbelly, beggar, bandit, hideout, domor, bonro, dovan, maul, clawhook, bakal, a basilisk lair, deep underground")
+						<script>expandAlias("bashpath ashtan, xaanhal, subterranean, mannaseh, zenith, mausoleum, shoals, reef, underbelly, beggar, bandit, hideout, domor, bonro, clawhook, bakal, a basilisk lair, deep underground")
+--dovan, maul, 
 </script>
 						<command></command>
 						<packageName></packageName>
@@ -40337,7 +40345,7 @@ end</script>
         string = string.."commune leafstorm "..snd.target..snd.sep
       elseif snd.theyran then
         string = string.."nature pull "..snd.target
-      elseif snd.theytumbling then
+      elseif snd.theytumbling or snd.checkAff("writhe_web") then
         string = string.."commune strangle "..snd.target
       elseif snd.instakilltarget == snd.target then
         string = string.."commune vinelash "..snd.target.." curare"..snd.sep
@@ -40346,12 +40354,12 @@ end</script>
         string = string.."nature emergence"
       elseif snd.blightneeded then
         string = string.."nature overgrowth"
-      elseif snd.checkAff("stormtouched") and snd.checkAff("ringing_ears") then
+      elseif snd.checkAff("stormtouched") and snd.checkAff("sensitivity") then
         if energy &gt;= 2 then
           string = string.."commune boost"..snd.sep
         end
         string = string.."commune lightning "..snd.target   
-      elseif snd.checksomeAffs({"blight", "infestation", "stormtouched", "paranoia"}, 2) and not snd.incomingomen and not snd.their_dread then
+      elseif snd.checksomeAffs({"blight", "infestation", "stormtouched", "paranoia"}, 2) and not snd.incomingomen then
         string = "shaman omen "..snd.target.." in 6"..snd.sep
       elseif not snd.checkAff("impatience") then
         if energy &gt;= 4 and not snd.checkAff("hallucinations") then
@@ -40359,34 +40367,35 @@ end</script>
         end
         string = string.."commune sporulation "..snd.target..snd.sep
         comingattack = "neurotic"
-      elseif snd.checkAff("fallen") and snd.thorncount &gt;= 3 then
+      elseif snd.proned() and snd.thorncount &gt;= 3 then
         string = "commune strangle "..snd.target
-      elseif not snd.checkAff("fallen") and energy &gt;= 3 and snd.thorncount &gt;= 3 then
+      elseif not snd.proned() and energy &gt;= 3 and snd.thorncount &gt;= 3 then
         string = "commune slam "..snd.target
-      elseif not snd.checkAff("ringing_ears") then
+      elseif not snd.checkAff("sensitivity") and snd.checksomeAffs({"blight", "infestation", "stormtouched", "paranoia"}, 1) then
         if energy &gt;= 3 then
           string = string.."commune boost"..snd.sep
         end
         string = string.."commune vinelash "..snd.target.." prefarar"
         call = "wt Afflicting "..snd.target..": prefarar"..snd.sep
       elseif not snd.checkAff("infestation") then
-        string = string.."commune infest "..snd.target..snd.sep
-        comingattack = "infiltrative"
-      elseif not snd.checkAff("blight") then
-        string = string.."commune spines "..snd.target..snd.sep
-        comingattack = "pathogen"
-      elseif snd.checkAff("stormtouched") then
+				string = "commune infest "..snd.target..snd.sep
+				comingattack = "infiltrative"
+			elseif not snd.checkAff("blight") then
+				string = "commune spines "..snd.target..snd.sep
+				comingattack = "pathogen"
+			elseif snd.checkAff("stormtouched") then
         if energy &gt;= 2 then
           string = string.."commune boost"..snd.sep
         end
         string = string.."commune lightning "..snd.target   
-      else
-        if energy &gt;= 3 then
-          string = string.."commune boost"..snd.sep
-        end
-        string = string.."commune vinelash "..snd.target.." "..venom..snd.sep 
-        call = "wt Afflicting "..snd.target..": "..venom..snd.sep
-      end
+      else 
+				if energy &gt;= 4 then
+					string = string.."commune boost"..snd.sep
+				end
+				string = string.."commune vinelash "..snd.target.." "..venom
+				comingattack = "virulent"
+				call = "wt Afflicting "..snd.target..": "..venom..snd.sep
+			end
       
 			if (snd.alchemystored == "overload" and comingattack == "neurotic")
 				or (comingattack ~= "infiltrative" and snd.alchemystored == "infest" and not snd.checkAff("infestation"))
