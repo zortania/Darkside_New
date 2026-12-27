@@ -2511,8 +2511,8 @@ snd.get_new_target()</script>
 					<name>Deathsense</name>
 					<script>A = {}
 B = {}
-snd.send("compendium deathsense xaanhal"..snd.sep.."compendium deathsense offspring"..snd.sep.."compendium deathsense kcaverns"..snd.sep.."compendium deathsense mausoleum"..snd.sep.."compendium deathsense maestral"..snd.sep.."compendium deathsense bonro"..snd.sep.."compendium deathsense beggars"..snd.sep.."compendium deathsense varianstatue"..snd.sep.."compendium deathsense dovan"..snd.sep.."compendium deathsense luzith")
-snd.send("compendium deathsense tak're"..snd.sep.."compendium deathsense mannaseh"..snd.sep.."compendium deathsense domor"..snd.sep.."compendium deathsense bakal")
+snd.send("compendium deathsense xaanhal"..snd.sep.."compendium deathsense offspring"..snd.sep.."compendium deathsense kcaverns"..snd.sep.."compendium deathsense mausoleum"..snd.sep.."compendium deathsense maestral"..snd.sep.."compendium deathsense bonro"..snd.sep.."compendium deathsense beggars"..snd.sep.."compendium deathsense varianstatue"..snd.sep.."compendium deathsense dovan"..snd.sep.."compendium deathsense ashcaves")
+snd.send("compendium deathsense ulangi"..snd.sep.."compendium deathsense mannaseh"..snd.sep.."compendium deathsense domor"..snd.sep.."compendium deathsense bakal"..snd.sep.."compendium deathsense fengard"..snd.sep.."compendium deathsense eftehl"..snd.sep.."compendium deathsense squal"..snd.sep.."compendium deathsense banditcavern")
 enableTimer("Deathsense")</script>
 					<command></command>
 					<packageName></packageName>
@@ -42612,6 +42612,594 @@ route()
 								<command></command>
 								<packageName></packageName>
 								<regex>^test3$</regex>
+							</Alias>
+							<Alias isActive="yes" isFolder="no">
+								<name>Testing 4</name>
+								<script>-- Shaman v7.3: pressure with opportunistic three-aff Omen and Reclamation.
+-- INSTALL: replace the ENTIRE test3 alias body with this file. Keep v6.1 backup.
+-- Includes temporary triggers; do not separately install duplicates.
+-- Re-running test3 resumes state. For a fresh same-target round run:
+-- lua snd.shaman7_reset()  (then test3)
+-- SETTINGS: snd.shaman7_config (created on first run; changes apply live).
+-- Mental cover = distinct tracked snd.mental_affs EXCLUDING dread, recklessness,
+-- impatience. Commit at 7 cover OR 5 cover + impatience, PLUS recklessness,
+-- and &gt;=3 energy (configurable planning reserve). Actual kill always requires
+-- FIVE real phobias and your own dread. Mental thresholds are setup heuristics.
+-- Three-aff Omen requires TWO currently present ingredients each with THREE
+-- tracked afflictions ahead in its assumed pill order. Four-aff Omen always wins.
+-- Three-aff casts use 10 seconds: Omen (3.7s), Effusion (3.44s), Lightning.
+-- Four-aff casts use 6 seconds and go straight to Lightning.
+-- Pill orders are estimates based on your cure tables, NOT enemy observations.
+-- Focus, tree and other cures can bypass these estimates; this is not a lock.
+-- Pending stormtouched never counts. All Omen checks use the same eligibility.
+-- Off-equilibrium Omen is held rather than queued; latency can still change
+-- enemy state between local checks and server execution.
+-- their_tree=true means tree unavailable; stoneheld is escape pressure only.
+-- Scourge is skipped with dread + at least TWO tracked phobias.
+-- Reclamation phobia pushes stop after 18 seconds OR 10 confirmed uses.
+-- Retry after &gt;=8s and &gt;=3 confirmed mental attacks, with tree blocked OR impatience.
+-- Last-cured phobia is skipped when another missing phobia is available.
+-- Existing Sunder attack/affliction/energy/fetish tracking remains required.
+
+if snd.class ~= "Shaman" then return end
+-- Running the alias again resumes this installation instead of resetting it.
+if snd.shaman7 and snd.shaman7.revision == "7.3" and snd.shaman7.route
+    and snd.attack_function == snd.shaman7.route then
+    snd.starting_attack()
+    snd.shaman7.route()
+    return
+end
+for _, key in ipairs({"shaman4", "shaman5", "shaman6", "shaman7"}) do
+    local old = snd[key]
+    if old then
+        for _, id in ipairs(old.triggers or {}) do killTrigger(id) end
+        if old.event then killAnonymousEventHandler(old.event) end
+    end
+end
+local r = {revision = "7.3", triggers = {}, index = 1, target = snd.target, followUntil = 0,
+           releaseUntil = 0, reclaimUntil = 0, sensitivityAttempts = 0,
+           lastSetupEffusion = -math.huge, releasedOverloadCover = false, coverRepairUsed = false}
+snd.shaman7 = r
+local cfg = snd.shaman7_config or {}
+snd.shaman7_config = cfg
+local function default(k, v) if cfg[k] == nil then cfg[k] = v end end
+default("reclaimEnergy", 3) -- planning reserve, not an AB requirement
+default("mentalThreshold", 7)
+default("impatientThreshold", 5)
+default("effusionMinHP", 55) -- percent; Effusion spends health
+default("debug", false)
+default("phobiaSeconds", 18)
+default("phobiaAttempts", 10)
+default("rebuildSeconds", 8) -- heuristic minimum before retry
+default("rebuildActions", 3) -- confirmed mental-pressure actions before retry
+-- Assumed order within each pill group, NOT observed opponent priorities.
+-- Replace these arrays if you know an opponent's ordering.
+default("pillOrder", {
+    euphoriant = {"self_pity", "stupidity", "dizziness", "faintness", "shyness",
+                   "epilepsy", "impatience", "dissonance", "infestation"},
+    antipsychotic = {"sadness", "confusion", "dementia", "hallucinations",
+                    "paranoia", "hatred", "hypersomnia", "addiction", "psychosis", "blight"},
+    panacea = {"stormtouched", "patterns", "rot_body", "rot_wither", "rot_heat",
+               "rot_spirit", "rot_benign"}
+})
+local route
+-- Mudlet getEpoch() already returns seconds with fractional milliseconds.
+local function now() return getEpoch and getEpoch() or os.time() end
+local function active()
+    return snd.class == "Shaman" and snd.toggles.attacking
+        and snd.attack_function == route
+end
+local function resetTarget()
+    if r.target ~= snd.target then
+        r.target = snd.target
+        r.defeated = false
+        r.index, r.followUntil, r.reclaimUntil = 1, 0, 0
+        r.pending, r.wasIncoming = nil, false
+        r.mode, r.releaseUntil, r.omenAffCount = nil, 0, nil
+        r.sensitivityPrepared, r.finishEffusion, r.lastBuilder = false, false, nil
+        r.sensitivityAttempts, r.lastSetupEffusion = 0, -math.huge
+        r.releasedOverloadCover, r.reclamationAttempt = false, false
+        r.coverRepairUsed = false
+        r.phobiaStarted, r.phobiaAttempts, r.rebuildUntil = nil, 0, nil
+        r.rebuildActions, r.pendingPhobia = 0, nil
+        -- Target-specific pending Feather must not carry to another opponent.
+        snd.stormtouched_coming = false
+    end
+end
+local function has(a) return snd.checkAff(a) end
+local function count(list)
+    local n = 0
+    for _, a in ipairs(list) do if has(a) then n = n+1 end end
+    return n
+end
+local omenAffs = {"infestation", "blight", "paranoia", "stormtouched"}
+local phobias = {"fear", "agoraphobia", "claustrophobia", "nyctophobia",
+                 "vertigo", "loneliness", "shyness", "paranoia", "superstition"}
+-- Count unique mental cover. Dread, recklessness and impatience are separate
+-- requirements and never contribute to the 7 / 5 cover thresholds.
+local function mentalCover()
+    local n, seen = 0, {}
+    for _, a in ipairs(snd.mental_affs or {}) do
+        if not seen[a] and a ~= "dread" and a ~= "recklessness" and a ~= "impatience" then
+            seen[a] = true
+            if has(a) then n = n+1 end
+        end
+    end
+    return n
+end
+local function buried(a)
+    for _, list in pairs(cfg.pillOrder) do
+        local ahead = 0
+        for _, other in ipairs(list) do
+            if other == a then return ahead &gt;= 3 end
+            if has(other) then ahead = ahead+1 end
+        end
+    end
+    return false
+end
+local function buriedOmenCount()
+    local n = 0
+    for _, a in ipairs(omenAffs) do if has(a) and buried(a) then n = n+1 end end
+    return n
+end
+local function omenEligible()
+    local n = count(omenAffs)
+    return n == 4 or (n &gt;= 3 and buriedOmenCount() &gt;= 2)
+end
+local function reclaimCommit(energy)
+    local cover = mentalCover()
+    return energy &gt;= cfg.reclaimEnergy and has("recklessness")
+        and (cover &gt;= cfg.mentalThreshold or
+             (cover &gt;= cfg.impatientThreshold and has("impatience")))
+end
+local function sayMode(mode)
+    if r.mode ~= mode then
+        r.mode = mode
+        if cfg.debug then snd.message("Shaman v7: "..mode) end
+    end
+end
+local phobiaOrder = {"paranoia", "loneliness", "shyness", "nyctophobia",
+                     "vertigo", "agoraphobia", "claustrophobia", "superstition", "fear"}
+local function nextPhobia()
+    -- Never immediately reapply the last-cured phobia when another is missing.
+    for _, a in ipairs(phobiaOrder) do
+        if not has(a) and a ~= snd.last_cured then return a end
+    end
+    for _, a in ipairs(phobiaOrder) do if not has(a) then return a end end
+end
+local function phobiaPushAllowed()
+    if r.rebuildUntil then
+        if now() &lt; r.rebuildUntil or (r.rebuildActions or 0) &lt; cfg.rebuildActions
+            or not (snd.their_tree == true or has("impatience")) then return false end
+        r.rebuildUntil, r.phobiaStarted, r.phobiaAttempts = nil, nil, 0
+    end
+    if r.phobiaStarted and count(phobias) &lt; 5 and
+        (now()-r.phobiaStarted &gt;= cfg.phobiaSeconds or
+         (r.phobiaAttempts or 0) &gt;= cfg.phobiaAttempts) then
+        r.rebuildUntil = now()+cfg.rebuildSeconds
+        r.rebuildActions = 0
+        r.phobiaStarted, r.phobiaAttempts = nil, 0
+        sayMode("reclamation stalled: rebuild mental pressure")
+        return false
+    end
+    return true
+end
+-- At this stage spend turns on mental/phobia progress, not venom procs.
+local function skipScourge()
+    return has("dread") and count(phobias) &gt;= 2
+end
+local rotation = {"sporulation", "overload", "staticburst", "scourge"}
+local function track(pattern, fn)
+    r.triggers[#r.triggers+1] = tempRegexTrigger(pattern, fn)
+end
+local function cancelInvalidPending()
+    if not active() or r.target ~= snd.target then return end
+    local invalidOmen = r.pending == "omen" and not snd.incomingomen
+        and not omenEligible()
+    local invalidReclaim = r.pending == "reclamation"
+        and not (count(phobias) &gt;= 5 and has("dread") and snd.my_dread)
+    local redundantOverload = r.pending == "overload"
+        and has("paresis") and has("stupidity")
+    local invalidPhobia = r.pending == "divulgence" and r.pendingPhobia
+        and not phobiaPushAllowed()
+    local invalidScourge = r.pending == "scourge" and skipScourge()
+    if invalidOmen or invalidReclaim or redundantOverload or invalidScourge or invalidPhobia then
+        -- A cure/gain can change the value of an attack already in the server queue.
+        -- Clear only this route's remembered invalid choice; rebuild on next prompt.
+        snd.send("qeb")
+        r.pending, r.pendingPhobia = nil, nil
+        snd.last_attack = nil
+        snd.waiting.queue = false
+    end
+end
+r.event = registerAnonymousEventHandler("sunder_enemy_affs_updated", cancelInvalidPending)
+
+-- Preparation is global to the caster, not tied to an opponent.
+track([[^You use Primality Naturaltide \((\w+)\)\.$]], function()
+    if not active() then return end
+    snd.alchemystored = matches[2]:lower()
+    snd.alchemyprepare = true
+    r.pending = nil
+    snd.last_attack = nil
+end)
+track([[^You throw your spiritual gates wide and pour forth your gathered energy\.$]], function()
+    if not active() then return end
+    r.releaseUntil = now()+2
+end)
+track([[^Your naturaltide defence has been stripped\.$]], function()
+    if not active() then return end
+    snd.alchemystored, snd.alchemyprepare = "", false
+end)
+track([[^You have not prepared any ability for release\.$]], function()
+    if not active() then return end
+    snd.alchemystored, snd.alchemyprepare = "", false
+    r.releaseUntil = 0
+    snd.last_attack = nil
+end)
+track([[^You use (?:Primality|Shamanism) (\w+)(?: Boosted)? on (\w+)\.$]], function()
+    if not active() or matches[3] ~= snd.target then return end
+    resetTarget()
+    local skill = matches[2]:lower()
+    if skill == "divulgence" and r.pendingPhobia then
+        r.phobiaStarted = r.phobiaStarted or now()
+        r.phobiaAttempts = (r.phobiaAttempts or 0)+1
+    end
+    r.pendingPhobia = nil
+    if r.rebuildUntil and (skill == "sporulation" or skill == "overload"
+        or skill == "staticburst") then
+        r.rebuildActions = (r.rebuildActions or 0)+1
+    end
+    local released = now() &lt; r.releaseUntil
+    r.releaseUntil = 0
+    -- Released Overload supplies coverage but doesn't consume a normal turn.
+    if not released then
+        r.releasedOverloadCover = false
+        for i, name in ipairs(rotation) do
+            if name == skill then r.index = i % #rotation + 1; break end
+        end
+    end
+    if released and skill == "overload" then r.releasedOverloadCover = true end
+    if not released and (skill == "sporulation" or skill == "overload")
+        and has("dread") and not (has("infestation") and has("blight")) then
+        -- Count delivered mental cover, never merely a queue submission.
+        r.coverRepairUsed = true
+    end
+    if skill == "premonition" then r.coverRepairUsed = false end
+    if skill == "omen" then
+        -- Snapshot at confirmed use; subsequent cures do not weaken this Omen.
+        r.omenAffCount = count(omenAffs)
+        snd.incomingomen = true
+        r.wasIncoming = true
+        r.followUntil = 0
+        r.sensitivityPrepared, r.finishEffusion = false, false
+        r.sensitivityAttempts, r.lastSetupEffusion = 0, -math.huge
+    elseif skill == "reclamation" then
+        -- Only confirmed ensnaring, below, starts the Reclamation wait.
+        r.reclamationAttempt = true
+    end
+    if skill == "effusion" then
+        if snd.incomingomen or now() &lt; r.followUntil then r.finishEffusion = true
+        else
+            r.sensitivityPrepared = true
+            r.sensitivityAttempts = (r.sensitivityAttempts or 0)+1
+            r.lastSetupEffusion = now()
+        end
+    end
+    if skill == "infest" or skill == "spines" then r.lastBuilder = skill end
+    r.pending = nil
+    snd.last_attack = nil
+end)
+-- Recover the observed familiar name if a reset flag caused a failed summon.
+track([[^A (serpent|bear|wyvern|cougar|spider|raven) spirit is already following you\.$]], function()
+    if active() then snd.shamanpet = matches[2]:lower() end
+end)
+track([[^Green tips break through the ground and begin to rise upward, thickening and growing into sinuous$]], function()
+    if active() and r.reclamationAttempt then
+        r.reclaimUntil = now()+5.5
+        r.reclamationAttempt = false
+    end
+end)
+-- In case line wrapping differs, the target's disabled report is supplemental.
+track([[^A runed target dummy says, "I was afflicted with disabled\."$]], function()
+    if active() and r.reclamationAttempt then
+        r.reclaimUntil = now()+5.5
+        r.reclamationAttempt = false
+    end
+end)
+
+track([[^The spirit of (\w+) breaks apart into motes of light as it is defeated\b]], function()
+    if not active() or matches[2] ~= snd.target then return end
+    r.defeated = true
+    r.pending, r.followUntil, r.reclaimUntil = nil, 0, 0
+    snd.incomingomen = false
+    snd.send("qeb")
+    snd.last_attack = nil
+    snd.waiting.queue = false
+    if snd.toggles.attacking then snd.toggle("attacking") end
+    snd.send("order loyals passive")
+end)
+
+route = function()
+    resetTarget()
+    if r.defeated then return end
+    cancelInvalidPending()
+    -- Do not put Omen into an off-equilibrium server queue. Hold only while
+    -- the cast is eligible; a cure releases this hold at the next prompt.
+    local ready = gmcp.Char.Vitals.equilibrium == "1"
+        and gmcp.Char.Vitals.balance == "1"
+        and not snd.waiting.equilibrium and not snd.waiting.balance
+    local reclaimReady = count(phobias) &gt;= 5 and has("dread") and snd.my_dread
+    if not snd.incomingomen and omenEligible() and not ready
+        and not reclaimReady and not snd.used.shield and not has("barrier")
+        and not snd.theyran and not snd.flying and r.reclaimUntil &lt;= now() then
+        if r.pending ~= "hold_omen" then snd.send("qeb") end
+        r.pending = "hold_omen"
+        snd.last_attack = nil
+        return
+    end
+    if r.pending == "hold_omen" then
+        r.pending = nil
+        snd.waiting.queue = false
+    end
+    if snd.waiting.queue then return end
+    if r.reclaimUntil &gt; now() then return end
+    local incoming = snd.incomingomen
+    if r.wasIncoming and not incoming then r.followUntil = now()+6 end
+    r.wasIncoming = not not incoming
+    local finishing = incoming or now() &lt; r.followUntil
+    local energy = tonumber(gmcp.Char.Vitals.energy) or 0
+    local mental = count(snd.mental_affs or {})
+    local pushAllowed = phobiaPushAllowed()
+    local committing = pushAllowed and reclaimCommit(energy)
+    local omenSetup = buriedOmenCount() &gt;= 2
+    local hp = tonumber(gmcp.Char.Vitals.hp) or 0
+    local maxhp = tonumber(gmcp.Char.Vitals.maxhp) or 1
+    local safeEffusion = maxhp &gt; 0 and 100*hp/maxhp &gt;= cfg.effusionMinHP
+    local treeBlocked = snd.their_tree == true
+    local stored = (snd.alchemystored or ""):lower()
+    r.pendingPhobia = nil
+    local cmds, chosen, call = {}, "", ""
+    local function add(s) cmds[#cmds+1] = s end
+    local function pre(s) table.insert(cmds, 1, s) end
+    local function commune(skill, arg, boost)
+        if boost then add("commune boost") end
+        add("commune "..skill.." "..snd.target..(arg and " "..arg or ""))
+        chosen = skill
+    end
+    local function shaman(skill, arg)
+        add("shaman "..skill.." "..snd.target..(arg and " "..arg or ""))
+        chosen = skill
+    end
+    local function release()
+        add("commune release "..snd.target)
+    end
+    local function prepare()
+        add("commune naturaltide overload")
+        chosen = "naturaltide"
+    end
+    snd.giving = {"recklessness", "clumsiness", "stupidity", "asthma",
+                  "ringing_ears", "weariness", "shyness", "dizziness", "paresis",
+                  "vomiting", "allergies", "slickness", "anorexia", "haemophilia", "voyria"}
+    -- With the protected pair established and tree blocked, pressure the
+    -- decongestant tree to support ringing ears/sensitivity and Feather.
+    if treeBlocked and has("dread") and has("infestation") and has("blight") then
+        snd.giving = {"asthma", "clumsiness", "ringing_ears", "weariness",
+                      "recklessness", "stupidity", "shyness", "dizziness", "paresis",
+                      "vomiting", "allergies", "slickness", "anorexia", "haemophilia", "voyria"}
+    end
+    local venom = "loki"
+    for _, aff in ipairs(snd.giving) do
+        if not has(aff) then venom = snd.effects[aff] or "loki"; break end
+    end
+    local function lash(boost)
+        commune("vinelash", venom, boost)
+        call = "wt Afflicting "..snd.target..": "..venom..snd.sep
+    end
+    local pair = has("infestation") and has("blight")
+    local missingOverload = not has("paresis") or not has("stupidity")
+    -- After released Overload, don't immediately spend the next main action
+    -- replacing paresis while stupidity remains. Let another primary action go
+    -- first. If stupidity is cured, Overload is eligible immediately again.
+    local directOverloadUseful = missingOverload and
+        (not r.releasedOverloadCover or not has("stupidity"))
+    local cover = mental
+    if has("dread") and table.contains(snd.mental_affs, "dread") then cover = cover-1 end
+    if pair or not has("dread") then r.coverRepairUsed = false end
+    local fragileDread = has("dread") and not pair and not r.coverRepairUsed and
+        (cover &lt;= 1 or (not has("impatience") and cover &lt; 4 and not treeBlocked))
+    local pressure
+    for offset = 0, #rotation-1 do
+        local name = rotation[((r.index-1+offset) % #rotation)+1]
+        local eligible =
+            (name == "sporulation" and energy &gt;= 3 and
+                (not has("impatience") or not has("confusion"))) or
+            (name == "overload" and energy &gt;= 3 and directOverloadUseful) or
+            (name == "staticburst" and energy &gt;= 3 and not snd.currentsactive) or
+            (name == "scourge" and energy &gt;= 2 and not has("vitalbane")
+                and not skipScourge())
+        if eligible then pressure = name; break end
+    end
+
+    if not pressure and r.rebuildUntil and energy &gt;= 3 then
+        pressure = "sporulation"
+    end
+    if snd.flying then add("touch tentacle "..snd.target)
+    elseif snd.used.shield or has("barrier") then commune("leafstorm")
+    elseif snd.theyran then add("nature pull "..snd.target)
+    elseif snd.instakilltarget == snd.target then commune("vinelash", "curare")
+    elseif count(phobias) &gt;= 5 and has("dread") and snd.my_dread then commune("reclamation")
+    elseif finishing then
+        if r.omenAffCount ~= 4 and not has("sensitivity") and not r.finishEffusion
+            and energy &gt;= 2 and safeEffusion then
+            -- Three-aff finish: one sensitivity attempt, then Lightning.
+            commune("effusion", nil, true)
+        else
+            -- Four-aff finish skips Effusion. Three-aff follows its Effusion
+            -- with immediate damage even if stormtouched has since been cured.
+            commune("lightning", nil, energy &gt;= 1)
+            if stored == "lightning" then release() end
+        end
+    elseif omenEligible() and ready then
+        local delay = count(omenAffs) == 4 and 6 or 10
+        sayMode(delay == 6 and "four-aff omen: 6s" or "three-aff omen: 10s")
+        shaman("omen", "in "..delay)
+    elseif snd.diffuseneeded then add("nature emergence")
+    elseif snd.blightneeded then add("nature overgrowth")
+    elseif (tonumber(snd.thorncount) or 0) &gt;= 3 and not has("writhe_vines")
+        and snd.proned() and energy &gt;= 3 then commune("strangle", nil, energy &gt;= 4)
+    elseif (tonumber(snd.thorncount) or 0) &gt;= 3 and not has("writhe_vines")
+        and not snd.proned() and energy &gt;= 4 then commune("slam", nil, true)
+    elseif committing and not (has("dread") and snd.my_dread) then
+        sayMode("reclamation: own dread")
+        shaman("premonition")
+    elseif committing and not treeBlocked and not has("impatience") and energy &gt;= 3 then
+        sayMode("reclamation: cover focus before phobias")
+        commune("sporulation", nil, energy &gt;= 4 and not has("hallucinations"))
+        if stored == "overload" and missingOverload then release() end
+    elseif committing and mental &gt;= 3 then
+        sayMode("reclamation: phobias")
+        local aff = nextPhobia()
+        if aff then shaman("divulgence", aff); r.pendingPhobia = aff
+        else lash(false) end
+    elseif omenSetup and not has("paranoia") and mental &gt;= 3
+        and snd.last_cured ~= "paranoia" then
+        sayMode("three-aff omen: paranoia")
+        shaman("divulgence", "paranoia")
+    elseif omenSetup and not has("infestation") and energy &gt;= 1 then
+        sayMode("three-aff omen: infestation")
+        commune("infest")
+        if stored == "spines" and not has("blight") then release() end
+    elseif omenSetup and not has("blight") and energy &gt;= 1 then
+        sayMode("three-aff omen: blight")
+        commune("spines")
+        if stored == "infest" and not has("infestation") then release() end
+    elseif not has("dread") and (mental &gt;= 5 or
+        (mental &gt;= 3 and has("impatience") and treeBlocked)) then
+        -- Larger cover by default; take a smaller stack with impatience AND tree unavailable. This is a heuristic, not a lock.
+        shaman("premonition")
+    elseif fragileDread and energy &gt;= 3 and
+        (not has("confusion") or not has("impatience")) then
+        -- Refresh concrete mental coverage before spending two actions on the
+        -- protected pair when focus/tree could otherwise leave dread exposed.
+        commune("sporulation", nil, energy &gt;= 4 and not has("hallucinations"))
+        if stored == "overload" and missingOverload then release() end
+    elseif fragileDread and not has("stupidity") and energy &gt;= 3 then
+        commune("overload", nil, energy &gt;= 4 and not has("blackout"))
+    elseif has("dread") and not has("infestation") and energy &gt;= 1 then
+        commune("infest")
+        if stored == "spines" and not has("blight") then release() end
+    elseif has("dread") and not has("blight") and energy &gt;= 1 then
+        commune("spines")
+        if stored == "infest" and not has("infestation") then release() end
+    elseif has("dread") and pair and not has("paranoia") and mental &gt;= 3
+        and snd.last_cured ~= "paranoia"
+        and (snd.stormtouched_coming or has("stormtouched")) then
+        -- Pending Feather prompts paranoia preparation; it never counts as arrived.
+        shaman("divulgence", "paranoia")
+    elseif has("dread") and pair and mental &gt;= 5 and treeBlocked
+        and not has("sensitivity") and not has("ringing_ears")
+        and not snd.stormtouched_coming and not has("stormtouched")
+        and r.sensitivityAttempts &lt; 2 and now()-r.lastSetupEffusion &gt;= 10
+        and has("asthma") and (has("clumsiness") or has("weariness"))
+        and energy &gt;= 2 and safeEffusion then
+        -- Require decongestant cover and a blocked tree. Two attempts maximum
+        -- per Omen cycle; never delay an existing four-aff cast for this.
+        commune("effusion", nil, true)
+    elseif energy &gt;= 1 and energy &lt; 3 and
+        (not has("infestation") or not has("blight")) then
+        -- Both attacks generate energy. Prefer a missing component; alternate
+        -- if both are missing instead of repeatedly replacing the same cure.
+        if not has("infestation") and (has("blight") or r.lastBuilder ~= "infest") then
+            commune("infest")
+        else commune("spines") end
+    elseif stored == "" and energy &gt;= 3 and not snd.stormtouched_coming
+        and not has("stormtouched") and
+        ((not r.preparedOpening and mental &lt; 3) or
+         (has("dread") and pair and not has("impatience"))) then
+        -- Prepare separately. This branch never overwrites an earlier kill choice.
+        prepare()
+    elseif stored == "overload" and energy &gt;= 3 and missingOverload
+        and (not has("impatience") or not has("confusion")) then
+        commune("sporulation", nil, energy &gt;= 4 and not has("hallucinations"))
+        release()
+    elseif not has("recklessness") and energy &gt;= cfg.reclaimEnergy
+        and (mentalCover() &gt;= cfg.mentalThreshold or
+             (mentalCover() &gt;= cfg.impatientThreshold and has("impatience"))) then
+        sayMode("reclamation: recklessness")
+        commune("vinelash", snd.effects.recklessness or "loki", false)
+    elseif pressure then
+        sayMode("affliction pressure")
+        if pressure == "sporulation" then
+            commune(pressure, nil, energy &gt;= 4 and not has("hallucinations"))
+            if stored == "overload" and missingOverload then release() end
+        elseif pressure == "overload" then
+            commune(pressure, nil, energy &gt;= 4 and not has("blackout"))
+        elseif pressure == "staticburst" then commune(pressure, nil, energy &gt;= 4)
+        else commune(pressure) end
+    elseif has("dread") and pair and mental &gt;= 3 and not has("paranoia")
+        and snd.last_cured ~= "paranoia" then
+        shaman("divulgence", "paranoia")
+    elseif pushAllowed and has("dread") and mental &gt;= 5 and count(phobias) &gt;= 3 then
+        local aff = nextPhobia()
+        if aff then shaman("divulgence", aff); r.pendingPhobia = aff
+        else lash(energy &gt;= 4) end
+    else
+        -- At higher energy use a chosen venom when no pressure attack is eligible.
+        -- Low energy can instead use Infest/Spines above, even before dread.
+        lash(energy &gt;= 4)
+    end
+
+    local damage = finishing or chosen == "omen"
+    local pet = damage and "wyvern" or "serpent"
+    if (snd.shamanpet or "") == "" then
+        pre("order spirit follow me"); pre("familiar summon "..pet)
+    elseif snd.shamanpet ~= pet and snd.balance.morph then
+        pre("order spirit follow me"); pre("familiar morph "..pet)
+    end
+    if not snd.fetishattuned then pre("fetish attune "..snd.target) end
+    if snd.nopets then pre("order loyals kill "..snd.target); pre("familiar recall")
+    elseif not snd.loyalsattacking then pre("order loyals kill "..snd.target) end
+    local complete = true
+    for _, f in ipairs({"feather", "tooth", "stone", "shell"}) do
+        if not table.contains(snd.fetish_list or {}, f) then complete = false end
+    end
+    if not complete then pre("fetish string feather tooth stone shell") end
+    if not string.find(gmcp.Char.Vitals.wield_left or "", "quarterstaff", 1, true) then
+        pre("quickwield both quarterstaff")
+    end
+    local attack = table.concat(cmds, snd.sep)
+    if snd.toggles.affcalling and not snd.target_gone then attack = call..attack end
+    if attack ~= "" and attack ~= snd.last_attack then
+        r.pending = chosen
+        snd.last_attack = attack
+        snd.attack(attack)
+        snd.waiting.queue = true
+        if snd.waitingQueueTimer then killTimer(snd.waitingQueueTimer) end
+        snd.waitingQueueTimer = tempTimer(snd.delay(), function() snd.waiting.queue = false end)
+    end
+end
+-- Preparation success advances this flag, not merely selecting a preparation.
+track([[^You have gained the naturaltide defence\.$]], function()
+    if active() then r.preparedOpening = true end
+end)
+r.route = route
+-- Explicit reset for a fresh round against the SAME target. Do not use mid-fight.
+function snd.shaman7_reset()
+    if snd.attack_function == route then snd.send("qeb") end
+    r.target = nil
+    resetTarget()
+    r.releaseUntil, r.preparedOpening = 0, false
+    snd.incomingomen = false
+    snd.last_attack = nil
+    snd.waiting.queue = false
+end
+snd.starting_attack()
+snd.attack_function = route
+route()
+</script>
+								<command></command>
+								<packageName></packageName>
+								<regex>^test4$</regex>
 							</Alias>
 						</AliasGroup>
 					</AliasGroup>
