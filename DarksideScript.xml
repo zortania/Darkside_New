@@ -2900,7 +2900,7 @@ local percKeys = {"hp", "mp", "ep", "wp", "acu"}
 snd.vitals = {}
 snd.oldvitals = {}
 function gmcp_vitals()
-  -- snd.core()
+  snd.core()
   if gmcp.Char.Vitals.prone == "1" and snd.not_entangled() and snd.not_aff("paralysis") then
     snd.aff_have("prone")
   else
@@ -3113,19 +3113,14 @@ function snd.core()
       if #snd.setting_priority &gt; 0 then
         snd.firstaid_go = true
       end
-    
-      --if snd.toggles.active and snd.healing_loaded and snd.have_aff("asleep") and snd.toggles.standing then
-       -- snd.send("wake")
-      --end
       
       if snd.functional() then
 
-        if snd.toggles.parrying then
-          snd.parry()
-        end
-        --snd.dodge()
+        snd.parry()
+        snd.dodge()
         snd.do_queue()
         snd.do_stuff()
+        
       end
     end
   end
@@ -3524,6 +3519,90 @@ registerAnonymousEventHandler("sunder_login", "snd.activeCures.reset")</script>
   },
   4)
   
+  snd.activeCures.register("absorb", {
+    can = function()
+      return (snd.class == "Tidesage" or snd.class == "Teradrim") and snd.absorb_check() 
+    end,
+    command = function()
+      if snd.class == "Teradrim" then
+        return "earth absorb"
+      else
+        return "tide yearn"
+      end
+    end
+  },
+  5)
+  
+  snd.activeCures.register("restore", {
+    can = function()
+      return (snd.class == "Bloodborn" or snd.class == "Ascendril") and snd.vein_check()
+    end,
+    command = function()
+      if snd.class == "Bloodborn" then
+        return "well vein"
+      else
+        return "fulcrum restore"
+      end
+    end
+  },
+  6)
+  
+  snd.activeCures.register("recover", {
+    can = function()
+      return (snd.class == "Ravager" or snd.class == "Zealot") and snd.recover_check() 
+    end,
+    command = function()
+      if snd.class == "Zealot" and tonumber(gmcp.Char.Vitals.psi) &gt;= 500 then
+        return "psi recover"
+      elseif tonumber(gmcp.Char.Vitals.ego) &gt;= 500 and snd.class == "Ravager" then
+        return "ego boost"
+      end
+    end
+  },
+  7)
+  
+  snd.activeCures.register("leech", {
+    can = function()
+      return (snd.class == "Sciomancer" or snd.class == "Runecarver") and snd.leech_check()
+    end,
+    command = function()
+      if snd.class == "Sciomancer" then
+        return "cast leech"
+      else
+        return "hex renewal"
+      end
+    end
+  },
+  8)
+  
+  snd.activeCures.register("cleanse", {
+    can = function()
+      return (snd.class == "Earthcaller" or snd.class == "Luminary") and snd.cleanse_check() 
+    end,
+    command = function()
+      if snd.class == "Luminary" then
+        return "evoke cleansing"
+      else
+        return "tectonic thermics"
+      end
+    end
+  },
+  9)
+  
+  snd.activeCures.register("might", {
+    can = function()
+      return (snd.class == "Executor" or snd.class == "Sentinel") and snd.might_check()
+    end,
+    command = function()
+      if snd.class == "Sentinel" then
+        return "might"
+      else
+        return "grit"
+      end
+    end
+  },
+  10)
+  
   snd.activeCures.registerBalanceless("rage",
   {
     can = function()
@@ -3579,6 +3658,7 @@ snd.coreActionMap = snd.coreActionMap or {
   loot = function() snd.do_loot() end,
   moving = function() snd.get_moving() end,
   diagnose = function() snd.do_diagnose() end,
+  activecures = function() snd.activeCures.run() end,
   fitness = function() snd.do_fitness() end,
   regenerate = function() snd.do_regenerate() end,
   restoration = function() snd.do_restoration() end,
@@ -4145,23 +4225,15 @@ snd.reset_priorities()
   equilibriumneed = { func = function(current) snd.do_equilibrium_need(current) end},
   balanceequilibrium = { func = function(current) snd.do_balance_equilibrium_need(current) end},
   
-  reject = { func = function(current) snd.do_reject(current) end},
-  concentrate = { func = function(current) snd.do_concentrate(current) end},
   drink = { func = function(current) snd.do_drink(current) end},
   vial = { func = function(current) snd.do_vial(current) end},
   eat = { func = function(current) snd.do_eat(current) end},
   smoke = { func = function(current) snd.do_smoke(current) end},
   herb = { func = function(current) snd.do_herb(current) end},
-  salve = { func = function(current) snd.do_salve(current) end},
-  elixir = { func = function(current) snd.do_elixir(current) end},
-  moss = { func = function(current) snd.do_moss(current) end},
-  clot = { func = function(current) snd.do_clot(current) end},
-  stand = { func = function(current) snd.do_stand(current) end},
-  writhe = { func = function(current) snd.do_writhe(current) end},
-  focus = { func = function(current) snd.do_focus(current) end},
-  tree = { func = function(current) snd.do_tree(current) end},
+  salve = { func = function(current) snd.do_salve(current) end},  
   
   tattoo = { func = function(current) snd.do_tattoo(current) end},
+  
   balancetake = { func = function(current) snd.do_balance_take(current) end},
   equilibriumtake = { func = function(current) snd.do_equilibrium_take(current) end},
   needybalancetake = { func = function(current) snd.do_needy_balance_take(current) end},
@@ -4173,25 +4245,25 @@ snd.reset_priorities()
 				<Script isActive="yes" isFolder="no">
 					<name>Pipe lighting</name>
 					<packageName></packageName>
-					<script>--- Pipe handling.
--- Checks to see if our pipes are lit and if not, lights them
--- @function snd.do_lighting
--- @see snd.light_up
-function snd.do_lighting()
-  if snd.can_cast() and (not snd.pipes_lit) and (not snd.waiting.lighting) then
-    snd.light_up()
-  end
-end
+					<script>--pipe handling
 
---- Handle pipe light action.
--- This just lights our pipes and then sets a timer for a relight
--- @function snd.light_up
-function snd.light_up()
-  snd.send("light pipes")
-  snd.waiting.lighting = true
-  tempTimer(snd.delay(), [[snd.waiting.lighting = false]])
-end
-</script>
+function snd.handlePipes()
+  pipeCmd = ""
+  if snd.not_aff("perplexity") and snd.not_aff("paresis") then
+    for pipe, isEmpty in pairs(snd.emptypipes) do
+      if isEmpty then
+        pipeCmd = pipeCmd.."outc " .. pipe .. snd.sep .. "put " .. pipe .. " in emptypipe"..snd.sep
+      end
+    end
+  end
+  
+  if not snd.pipes_lit and snd.toggles.lighting then
+    pipeCmd = pipeCmd.."light pipes"
+  end
+  if pipeCmd~="" then
+    snd.actions.addFree(pipeCmd)
+  end
+end</script>
 					<eventHandlerList />
 				</Script>
 				<Script isActive="yes" isFolder="no">
@@ -12845,6 +12917,10 @@ function snd.dodge()
     tododge = snd.static_dodge
   elseif snd.dodge_override then
     tododge = snd.dodge_override()
+  elseif snd.cureset == "wayfarer" or snd.cureset == "predator" then
+    tododge = "ranged"
+  elseif snd.cureset == "sentinel" or snd.cureset == "shaman" or snd.cureset == "archivist" then
+    tododge = "upsets"
   else
     if hasSkill("Sidestep") then
       tododge = "melee"
@@ -12858,7 +12934,7 @@ function snd.dodge()
   if tododge ~= "none" and tododge ~= snd.current_dodge then
     if snd.functional() then
       if not snd.waiting.dodge then
-        snd.send("dodge " .. tododge)
+        snd.send("dodge " .. tododge..snd.sep.."divert " .. tododge)
         snd.waiting.dodge = true
         tempTimer(snd.delay(), [[snd.waiting.dodge = false]])
       end
@@ -45798,13 +45874,18 @@ end
 function snd.luminary_bash()
   hp = 100*(gmcp.Char.Vitals.hp/gmcp.Char.Vitals.maxhp)
   mp = 100*(gmcp.Char.Vitals.mp/gmcp.Char.Vitals.maxmp)
-	
-  if (hp &lt;= 40 or snd.have_aff("blackout") or mp &lt;= 30 or tonumber(gmcp.Char.Vitals.bleeding) &gt; 700) then
+  
+  if hp &lt;= 58 and snd.reflection_charge &gt; 0 and snd.defenses.def_reflection.state ~= "deffed" then
+    battack = "point wand at me"  
+  elseif (hp &lt;= 60 or tonumber(gmcp.Char.Vitals.bleeding) &gt; 700) and snd.defenses.def_reflection.state ~= "deffed" then
     if snd.shield_check then
       battack = "touch shield"
-    else
+    elseif snd.ossocount &lt;= 2300 then
       battack = "angel drain"..snd.sep.."angel power"
+    else
+      battack = "perform hands"
     end
+  elseif (snd.defenses.def_reflection.state == "deffed" or not snd.shield_check) and hp &lt;= 80 then
   elseif snd.needswarm then
     battack = "angel summon"
   elseif snd.bash_shielded then
@@ -46114,15 +46195,15 @@ function snd.voidseer_bash()
   bioessence = tonumber(gmcp.Char.Vitals.insight) or 0
   mp = 100*(gmcp.Char.Vitals.mp/gmcp.Char.Vitals.maxmp)
   
-    if hp &lt;= 70 and not snd.knit and bioessence &gt; 0 then
-        battack = "VOID ALLEVIATE"
-    elseif hp &lt;= 60 and bioessence &gt; 1 and not snd.balance.ethereal then
-        battack = "VOID disjoint"
-    elseif hp &lt;= 60 and snd.reflection_charge &gt; 0 and snd.defenses.def_reflection.state ~= "deffed" then
-        battack = "point wand at me"  
-    elseif (hp &lt;= 65 or tonumber(gmcp.Char.Vitals.bleeding) &gt; 700) and snd.defenses.def_reflection.state ~= "deffed" then
+    if hp &lt;= 58 and snd.reflection_charge &gt; 0 and snd.defenses.def_reflection.state ~= "deffed" then
+        battack = "point wand at me"
+    elseif (hp &lt;= 60 or tonumber(gmcp.Char.Vitals.bleeding) &gt; 700) and snd.defenses.def_reflection.state ~= "deffed" then
       if snd.shield_check then
         battack = "touch shield"
+      elseif not snd.knit and bioessence &gt; 0 then
+        battack = "VOID ALLEVIATE"
+      elseif bioessence &gt; 1 and not snd.balance.ethereal and snd.defenses.def_ethereal.state ~= "deffed" then
+        battack = "VOID disjoint"
       end
     elseif snd.defenses.def_reflection.state == "deffed" and hp &lt;= 80 then  
     else
