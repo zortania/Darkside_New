@@ -46816,6 +46816,773 @@ V.attack()
 								<packageName></packageName>
 								<regex>^vskll2$</regex>
 							</Alias>
+							<Alias isActive="yes" isFolder="no">
+								<name>Voidseer V3</name>
+								<script>-- Voidseer V3 | Sunder / Darkside_New | install as a separate Mudlet alias: ^vskll3$
+-- Paste this entire file into the alias script. Run vskll3 with a target selected.
+-- Requires your normal Voidseer preparation (Erudition, planted lotus, revelation ONE).
+-- ONE must be Unabating, cycling addiction -&gt; lethargy -&gt; allergies.
+-- No venoms, weapon attacks, or changes to the original kll/kll2/kll3 or V1/V2.
+-- Uses the same compatibility state slot; switching between V1/V2/V3 removes old hooks.
+-- This is a live-test build. Sunder remains authoritative for target afflictions.
+-- Dummy-only Spite test: after "Foster confirmed: Spite", manually issue
+-- dummy force diag. No artificial diagnoses are requested by this alias.
+-- Re-run the alias to reset the V3 fight state. Existing Sunder stop/target commands work.
+--
+-- Knobs are intentionally concentrated here. Seconds are empirical, not hard game rules.
+if not snd or snd.class ~= "Voidseer" then
+  if echo then echo("\n[Voidseer V3] Switch to Voidseer first.\n") end
+  return
+end
+
+local cfg = {
+  debug = true,
+  revelation = "one",
+  cycle = {"addiction", "lethargy", "allergies"},
+  naturalTick = 9.03,
+  insightEstimate = 17.07, -- logged median; GMCP is authoritative
+  reserve = 1,             -- preserve one as physical pressure develops
+  finishReserve = 2,
+  sonderMinMental = 3,     -- current surviving stack, never historic Foment attempts
+  sonderMinEmotion = 2,
+  sonderGuard = 14,
+  histGuard = 18,
+  patternMinMental = 4,
+  patternMinEmotion = 3,
+  patternGuard = 5,
+  directBetweenPatterns = 2,
+  earlyFosterDwell = 12,   -- alternate Dread/Spite only if both are missing
+  finishFosterDwell = 6,   -- don't swap away from Guilt/Wistful each attack
+  usePoise = true,          -- Bestow / single-pulse Distress: these use BAL
+  useAplomb = true,
+  subtletyCD = 20,
+  miseryGuard = 9,
+  edifyGuard = 9,
+  retry = 0.85,
+  transcendRetry = 4,
+  useSubtlety = true,
+  useFoster = true,
+  useRetrospection = true,
+  useDefensiveResile = true,
+}
+
+-- Remove only our own hooks when reloading this alias.
+local old = snd.voidseer_v1
+if old and old.cleanup then old.cleanup() end
+local V = {cfg = cfg, triggers = {}, version = "3.0"}
+snd.voidseer_v1 = V
+
+local function now()
+  return getEpoch()
+end
+local function say(s)
+  echo("\n[Voidseer V3] " .. tostring(s) .. "\n")
+end
+local function lower(s) return tostring(s or ""):lower() end
+local function targetIs(t) return lower(t) == lower(snd.target) end
+local function active()
+  return snd.attack_function == V.attack and snd.toggles and snd.toggles.attacking
+    and snd.class == "Voidseer"
+end
+local function ready(v) return v == "1" or v == 1 or v == true end
+local function has(a) return snd.checkAff(a) and true or false end
+local function arrayCount(list, set)
+  local n, seen = 0, {}
+  for _, a in ipairs(list or {}) do
+    if set[a] and not seen[a] then n, seen[a] = n + 1, true end
+  end
+  return n
+end
+
+local groups = {
+  joy = {"laxity", "infatuation", "peace", "magnanimity"},
+  fear = {"dizziness", "faintness", "epilepsy", "shyness"},
+  disgust = {"mercy", "masochism", "mania", "recklessness"},
+}
+local order = {"fear", "disgust", "joy"}
+-- Small tactical bonuses, not absolute priorities. Passive dummies cannot
+-- reveal the full value of these combat hindrances. Lethargy comes from ONE.
+local tactical = {
+  peace = 5,       -- prevents attacks
+  epilepsy = 4,    -- periodic balance loss
+  faintness = 3,   -- endurance / willpower consumption can trigger unconsciousness
+  laxity = 2,      -- ability cooldown +2s
+}
+local turmoil = {"dementia", "hallucinations", "paranoia"}
+local antipsychotic = {"sadness", "confusion", "dementia", "hallucinations",
+  "paranoia", "hatred", "hypersomnia", "addiction", "psychosis", "blight"}
+
+local function fresh()
+  return {target = lower(snd.target), affTable = snd.target_has,
+    started = now(), lastSent = -math.huge, last = {}, attempts = {},
+    emotionAttempts = 0, directSinceSupport = 0, directSincePattern = 0, supportRun = 0,
+    foster = nil, fosterSince = nil, fosterProcs = {}, edifyPendingUntil = 0,
+    edifyFoster = nil,
+    ownOne = false, cycleNext = nil, cycleTime = nil, lastCycleAff = nil,
+    lastCycleEvent = -math.huge, suppressCycleUntil = 0,
+    lastInsight = nil, insightPeriod = cfg.insightEstimate, pending = nil,
+    seenMutagen = snd.my_mutagen == true, blockedTranscend = nil}
+end
+V.state = fresh()
+
+local function state()
+  if V.state.target ~= lower(snd.target) or V.state.affTable ~= snd.target_has then
+    V.state = fresh()
+    if cfg.debug then say("New target / affliction reset: " .. tostring(snd.target)) end
+  end
+  local s = V.state
+  if not snd.my_mutagen and s.seenMutagen then
+    s.ownOne, s.cycleNext, s.cycleTime = false, nil, nil
+    s.lastCycleAff, s.lastCycleEvent = nil, -math.huge
+    s.last.edify = nil
+    s.edifyPendingUntil, s.edifyFoster = 0, nil
+  end
+  s.seenMutagen = snd.my_mutagen == true
+  return s
+end
+
+-- Exact affliction snapshot: no optimistic addition from a queued attack.
+local function snapshot(vitals)
+  local c = {set = {}, groups = {}, phys = 0, ment = 0, seals = 0, emotions = 0}
+  for _, a in pairs(snd.target_has or {}) do
+    if type(a) == "string" then c.set[a] = true end
+  end
+  -- Avoid counting aliased/upgraded afflictions twice.
+  local p = {}
+  for _, a in ipairs(snd.physical_affs or {}) do p[a] = true end
+  p.brittle_skin = true
+  local aliases = {paresis = "paralysis", ringing_ears = "sensitivity",
+    watery_eyes = "blurry_vision", lameness = "sundering", agony = "accursed"}
+  for a, b in pairs(aliases) do
+    if c.set[a] and c.set[b] then p[a] = nil end
+  end
+  for a in pairs(p) do if c.set[a] then c.phys = c.phys + 1 end end
+  c.ment = arrayCount(snd.mental_affs, c.set)
+  c.turmoil = arrayCount(turmoil, c.set)
+  c.anti = arrayCount(antipsychotic, c.set)
+  c.rev = arrayCount(cfg.cycle, c.set)
+  c.insight = tonumber(vitals.insight)
+  for _, g in ipairs(order) do
+    local group = {n = arrayCount(groups[g], c.set), etched = has("etched_" .. g)}
+    for _, a in ipairs(groups[g]) do
+      if not c.set[a] then group.first = a; break end
+    end
+    c.groups[g] = group
+    c.emotions = c.emotions + group.n
+    if group.etched then c.seals = c.seals + 1 end
+  end
+  c.keyEmotions = c.groups.fear.n + c.groups.joy.n
+  c.engine = c.set.sonder and c.set.matrix
+  c.own = snd.my_mutagen == true
+  local keys = {}
+  for a in pairs(c.set) do keys[#keys+1] = a end
+  table.sort(keys)
+  c.signature = table.concat(keys, ",")
+  return c
+end
+
+local function since(s, key, t)
+  return t - (s.last[key] or -math.huge)
+end
+local function attemptAge(s, key, t)
+  return t - (s.attempts[key] or -math.huge)
+end
+local function choose(key, cmd, reason, extra)
+  local d = extra or {}
+  d.key, d.cmd, d.reason = key, cmd, reason
+  return d
+end
+
+local function canMisery(s, c, t)
+  return snd.crescentable ~= false and not c.set.blackout
+    and since(s, "misery", t) &gt;= cfg.miseryGuard
+    and attemptAge(s, "misery", t) &gt;= 3
+end
+
+-- Revelation predictions guide spending only. They NEVER award afflictions.
+local function predictedDistress(s, c, t)
+  if not s.ownOne or not s.cycleNext or not s.cycleTime or not c.insight
+      or c.phys &gt;= 3 or c.ment &lt; 3 then return nil end
+  if attemptAge(s, "distress", t) &lt; 0.85 then return nil end
+  if s.attempts.distress and s.cycleTime &lt;= s.attempts.distress
+      and attemptAge(s, "distress", t) &lt; 3 then return nil end
+  -- A late / missing natural tick means our forecast is no longer reliable.
+  local age = t - s.cycleTime
+  if age &gt; cfg.naturalTick + 1.5 then return nil end
+  local need, gain = 3 - c.phys, 0
+  local count = math.min(2, math.floor(c.insight))
+  for i = 0, count - 1 do
+    local a = cfg.cycle[(s.cycleNext + i - 1) % #cfg.cycle + 1]
+    if not c.set[a] then gain = gain + 1 end
+    if gain &gt;= need then
+      -- If the next natural tick is due almost now, wait rather than spend.
+      if i == 0 and cfg.naturalTick - age &gt;= 0 and cfg.naturalTick - age &lt; 0.8 then
+        return nil
+      end
+      -- Two presses compete with curing over ~4 seconds. Don't spend the
+      -- entire reservoir on a fragile three-mental stack.
+      if i &gt; 0 and (c.ment &lt; 4 or (not c.set.delirium and c.ment &lt; 5)) then return nil end
+      return cfg.cycle[s.cycleNext], i + 1
+    end
+  end
+end
+
+local function selectAttack(s, c, t)
+  local who = snd.target
+  local function target(key, command, reason, d)
+    return choose(key, command .. " " .. who, reason, d)
+  end
+
+  if snd.flying then return target("tentacle", "touch tentacle", "bring target down") end
+  if snd.used and snd.used.shield then
+    return target("anger", "FOMENT ANGER", "strip shield")
+  end
+  if cfg.useDefensiveResile and snd.theytumbling then
+    return choose("resile", "CHAKRA RESILE " .. who .. " 3", "counter tumble")
+  end
+
+  -- The finish takes precedence over building additional afflictions or seals.
+  if c.own and c.phys &gt;= 3 and c.ment &gt;= 3 then
+    local recent = s.blockedTranscend
+    if not recent or recent.signature ~= c.signature or t - recent.time &gt;= cfg.transcendRetry then
+      return target("transcend", "CHAKRA TRANSCEND", "3 physical + 3 mental + own revelation")
+    end
+  end
+
+  -- Retain the original aliases' emergency Misery attempt when the opponent
+  -- is preparing an instakill; this is not a guaranteed interrupt.
+  if snd.instakilltarget == who and canMisery(s, c, t) then
+    return target("misery", "FOMENT MISERY", "emergency opponent kill preparation")
+  end
+
+  if cfg.useRetrospection and snd.need_fitness and snd.balance
+      and snd.balance.fitness == false and snd.have_aff
+      and not snd.have_aff("paresis") and not snd.have_aff("paralysis")
+      and attemptAge(s, "retrospection", t) &gt;= 8 then
+    return choose("retrospection", "CHAKRA RETROSPECTION", "defensive recovery")
+  end
+
+  -- Capitalize on full etches immediately; existing Sunder timers track expiry/refresh.
+  if c.seals == 3 then
+    if canMisery(s, c, t) then
+      return target("misery", "FOMENT MISERY", "three-etch burst opener")
+    end
+    return target("sadness", "FOMENT SADNESS", "three-etch damage kill")
+  end
+  for _, g in ipairs(order) do
+    if c.groups[g].n == 4 and not c.groups[g].etched
+        and attemptAge(s, "etch_"..g, t) &gt;= 2.2 then
+      return choose("etch_"..g, "MUSE ETCH " .. g .. " " .. who,
+        "full " .. g .. " group; lock pill cures / increase damage", {group=g})
+    end
+  end
+
+  if not c.own and (snd.mutmaster == nil or snd.mutmaster == "")
+      and c.insight and c.insight &gt;= 1 and attemptAge(s, "bestow", t) &gt;= 4 then
+    return choose("bestow", "VOID BESTOW " .. who .. " WITH " .. cfg.revelation,
+      "establish native physical-affliction engine")
+  end
+
+  local canTurmoil = snd.balance and snd.balance.madness and c.turmoil &lt;= 1
+      and attemptAge(s, "turmoil", t) &gt;= 3
+
+  -- An actual finish always trumps support maintenance. Do not spend a
+  -- pair of Distresses on a fragile three-mental stack.
+  if c.own and c.ment &gt;= 3 and c.phys &lt; 3 and c.insight then
+    local nextAff, steps = predictedDistress(s, c, t)
+    if nextAff then
+      return target("distress", "VOID DISTRESS",
+        "next=" .. nextAff .. "; projected finish in " .. steps .. " pulse(s)",
+        {steps=steps})
+    end
+  end
+  if canTurmoil and c.phys &gt;= 3 and c.ment &lt; 3 then
+    return target("turmoil", "CHAKRA TURMOIL", "physical window; apply mental afflictions now")
+  end
+
+  -- A credible Edify window is useful independently of Sonder/Matrix.
+  -- Dread on a successful Edify gives delirium from the knockdown.
+  local dreadWindow = not c.set.delirium
+      and c.ment &gt;= 3 and c.anti &gt;= 2
+  local sustained = c.ment &gt;= 4 or (c.phys &gt;= 2 and c.ment &gt;= 3) or dreadWindow
+  if c.own and s.ownOne and c.ment &gt;= 3 and c.phys &lt; 3 and c.insight
+      and sustained and t &gt;= s.edifyPendingUntil
+      and since(s, "edify", t) &gt;= cfg.edifyGuard
+      and attemptAge(s, "edify", t) &gt;= cfg.edifyGuard then
+    local cost = c.anti &gt;= 2 and 1 or 2
+    local missingRev = #cfg.cycle - c.rev
+    if c.rev &gt;= 1 and c.phys + missingRev &gt;= 3 and c.insight &gt;= cost then
+      return target("edify", "VOID EDIFY",
+        dreadWindow and "Dread + revelation aff; delayed delirium/physical window"
+          or "mental stack + revelation aff; delayed physical window", {cost=cost})
+    end
+  end
+
+  -- Direct pressure comes first. Start with an emotional affliction rather
+  -- than opening a naked Turmoil for focus/tree/pills. If the seed is cured
+  -- quickly, permit Turmoil after two direct Foments to break the stalemate.
+  if canTurmoil and (s.last.turmoil or c.emotions &gt;= 1 or c.ment &gt;= 1
+      or s.emotionAttempts &gt;= 2) then
+    return target("turmoil", "CHAKRA TURMOIL", "direct mental pressure")
+  end
+
+  -- Support is purchased only when a CURRENT emotional/mental stack can
+  -- benefit. Neither historical Foments, Mercy alone, nor a lingering
+  -- Matrix qualifies. Two consecutive setup actions maximum.
+  local supportReady = c.ment &gt;= cfg.sonderMinMental
+      and c.emotions &gt;= cfg.sonderMinEmotion and c.keyEmotions &gt;= 1
+      and s.supportRun &lt; 2
+  if supportReady and not c.set.sonder and s.directSinceSupport &gt;= 2
+      and since(s, "sonder", t) &gt;= cfg.sonderGuard
+      and attemptAge(s, "sonder", t) &gt;= cfg.sonderGuard then
+    return target("sonder", "FOMENT SONDER", "live emotional stack; add recurring Intrusions")
+  end
+  if supportReady and c.set.sonder and not c.set.matrix
+      and since(s, "histrionics", t) &gt;= cfg.histGuard
+      and attemptAge(s, "histrionics", t) &gt;= cfg.histGuard then
+    return target("histrionics", "MUSE HISTRIONICS", "live Sonder + affliction stack; amplify Intrusions")
+  end
+
+  -- Recrudescence is protection, not the primary means of building.
+  -- At least two confirmed direct pressure actions between casts, even
+  -- across an intervening Sonder, Histrionics or Edify.
+  if c.engine and c.ment &gt;= cfg.patternMinMental and c.emotions &gt;= cfg.patternMinEmotion
+      and not c.set.patterns and s.directSincePattern &gt;= cfg.directBetweenPatterns
+      and s.directSinceSupport &gt;= 1 and s.supportRun == 0
+      and since(s, "patterns", t) &gt;= cfg.patternGuard
+      and attemptAge(s, "patterns", t) &gt;= cfg.patternGuard then
+    return target("patterns", "MUSE RECRUDESCENCE", "protect established affliction pressure")
+  end
+
+  -- Direct Fear/Joy pressure is useful during real combat. Mercy still has
+  -- a purpose for diversification/etching, but no longer gets a forced
+  -- Subtlety opener or priority over mental gains when the stack is thin.
+  local best, bestScore = nil, -math.huge
+  for i, g in ipairs(order) do
+    local group = c.groups[g]
+    if group.first then
+      local a = group.first
+      local mental = a ~= "mercy" and a ~= "shyness" and a ~= "magnanimity"
+      local score = group.n * 4 + (4-i)*0.7 + (tactical[a] or 0)
+      if mental and c.ment &lt; 4 then score = score + 2 end
+      if g == "disgust" and a == "mercy" and c.ment &lt; 3 then score = score - 5 end
+      if group.etched then score = score - 6 end
+      if lower(snd.last_cured) == a then score = score - 3 end
+      if s.lastFoment == g and (s.repeatFoment or 0) &gt;= 2 and group.n &lt; 3 then
+        score = score - 6
+      end
+      if not c.set.sonder and c.emotions == 1 and group.n == 0 and mental then
+        score = score + 1
+      end
+      if c.phys &gt;= 3 and c.ment &lt; 3 then score = score + (mental and 25 or -25) end
+      if score &gt; bestScore then best, bestScore = g, score end
+    end
+  end
+  if best then
+    return target("foment_"..best, "FOMENT " .. best,
+      "direct " .. best .. " pressure (" .. c.groups[best].n .. "/4)", {group=best})
+  end
+
+  -- All emotional affs tracked, but another Etch is on retry guard or already sealed.
+  if c.seals &gt;= 2 and canMisery(s, c, t) then
+    return target("misery", "FOMENT MISERY", "two-etch pressure while no group needs building")
+  end
+  return target("sadness", "FOMENT SADNESS", "fallback damage while maintaining afflictions")
+end
+
+-- Foster is a single active impression. Early Dread/Spite are valuable
+-- independently of Transcend; neither affliction is assumed on activation.
+-- Switch after a confirmed proc (or a sustained no-proc window), not upon
+-- every decision. Hold the late physical fosters through their opportunities.
+local function chooseFoster(d, s, c, t)
+  local mood = s.foster
+  local age = s.fosterSince and t - s.fosterSince or math.huge
+  local proc = mood and s.fosterProcs[mood]
+  local procced = proc and s.fosterSince and proc &gt;= s.fosterSince
+  local gain = 0
+  if d.key == "turmoil" then
+    gain = 3 - c.turmoil
+  elseif d.key == "patterns" then
+    gain = c.set.patterns and 0 or 1
+  elseif d.group and d.key:find("^foment_") then
+    local a = c.groups[d.group].first
+    if a and a ~= "mercy" and a ~= "shyness" and a ~= "magnanimity" then gain = 1 end
+  end
+  local nextSix = (math.floor(c.ment / 6) + 1) * 6
+  local nearGuilt = not c.set.vomiting and c.ment &gt;= 4
+    and (c.ment + gain &gt;= nextSix or (c.engine and nextSix - c.ment &lt;= 1))
+  local late = (c.phys &gt;= 2 and c.ment &gt;= 3) or (c.phys &gt;= 1 and c.ment &gt;= 5)
+    or (c.ment &gt;= 5 and nearGuilt)
+
+  -- Edify can cause the prone event needed for Dread. Do not abandon that
+  -- preparation while waiting for the actual burst (or failure).
+  if t &lt; s.edifyPendingUntil and s.edifyFoster == "dread" then return "dread", "hold through Edify" end
+  if d.key == "edify" and not c.set.delirium then return "dread", "Edify knockdown -&gt; delirium" end
+
+  if late then
+    if mood == "guilt" and not c.set.vomiting and not procced
+        and age &lt; cfg.finishFosterDwell then
+      return "guilt", "hold physical threshold"
+    end
+    if nearGuilt then return "guilt", "credible six-mental threshold" end
+    if not (c.set.paresis or c.set.paralysis) and (c.phys &gt;= 1 or c.ment &gt;= 6) then
+      return "wistful", "late physical window"
+    end
+  end
+
+  -- Preserve a freshly selected late Foster across small transient cures,
+  -- but revert to the early support mode if no credible stack remains.
+  if (mood == "guilt" or mood == "wistful") and not procced
+      and age &lt; cfg.finishFosterDwell and c.ment &gt;= 3 and c.phys &gt;= 1 then
+    return mood, "short hold across a cure"
+  end
+
+  local needDread, needSpite = not c.set.delirium, not c.set.hypochondria
+  if not needDread and not needSpite then
+    if mood == "dread" or mood == "spite" then return mood, "both hindrances present" end
+    return "dread", "both hindrances present; return to support"
+  end
+  if needDread and not needSpite then return "dread", "maintain focus hindrance" end
+  if needSpite and not needDread then return "spite", "prevent diagnosis" end
+
+  -- Both absent: start Dread and give it time for a knockdown. If no proc
+  -- occurs, give Spite a full opportunity for a diagnose, then alternate.
+  -- Do not pretend a passive dummy will necessarily trigger Spite.
+  if mood == "dread" or mood == "spite" then
+    if age &lt; cfg.earlyFosterDwell and not procced then return mood, "await early Foster proc" end
+    return mood == "dread" and "spite" or "dread", "rotate missing early hindrances"
+  end
+  return "dread", "early focus hindrance"
+end
+
+-- Optional balanceless prefixes/suffix; never consume insight needed by the main attack.
+local function decorate(d, s, c, t)
+  local before, after = {}, {}
+  local finish = d.key == "transcend"
+  local defense = d.key == "tentacle" or d.key == "anger" or d.key == "resile"
+      or d.key == "retrospection"
+  if not finish and not defense then
+    if cfg.useFoster and attemptAge(s, "foster", t) &gt;= 1.5 then
+      local want, reason = chooseFoster(d, s, c, t)
+      -- A proc or an impending Edify/threshold can justify an immediate
+      -- change; otherwise the dwell in chooseFoster prevents oscillation.
+      if want and s.foster ~= want then
+        before[#before+1] = "MUSE FOSTER " .. want
+        d.foster, d.fosterReason = want, reason
+      end
+    end
+    if d.key == "turmoil" and snd.empowerready and lower(snd.empowertype) ~= "branch" then
+      before[#before+1] = "AFFIRM BRANCH"
+    end
+    if d.group and d.key:find("^foment_") and cfg.useSubtlety and not snd.conjoin
+        and since(s, "subtlety", t) &gt;= cfg.subtletyCD
+        and attemptAge(s, "subtlety", t) &gt;= cfg.subtletyCD then
+      before[#before+1] = "MUSE SUBTLETY"
+      d.subtlety = true
+    end
+    -- Log verified: Bestow takes 4.00 BAL; GMCP stays at 3 spendable
+    -- insight after Bestow. Both Poise and Aplomb shave 0.80s.
+    local spendable = c.insight or 0
+    local ordinary = d.key == "patterns" or d.key == "histrionics" or
+      d.key == "sonder" or d.key == "turmoil" or d.key:find("^foment_") or
+      d.key:find("^etch_") or d.key == "sadness" or d.key == "misery"
+    local reserve = c.seals == 3 and 0 or cfg.reserve
+    if c.seals &lt; 3 then
+      if c.phys == 0 and c.ment &lt; 4 and t &gt;= s.edifyPendingUntil then
+        -- No immediate physical finish available; accelerate actual buildup.
+        reserve = 0
+      elseif c.phys &gt;= 1 and c.ment &gt;= 4 then
+        reserve = cfg.finishReserve
+      end
+    end
+    if cfg.usePoise and attemptAge(s, "poise", t) &gt;= 1
+        and ((d.key == "bestow" and spendable &gt;= 2)
+          or (d.key == "distress" and d.steps == 1 and spendable &gt;= 2)) then
+      after[#after+1] = "VOID POISE"
+      d.poise = true
+    elseif cfg.useAplomb and ordinary and spendable &gt; reserve
+        and (c.own or c.seals == 3) and attemptAge(s, "aplomb", t) &gt;= 1.1 then
+      after[#after+1] = "VOID APLOMB"
+      d.aplomb = true
+    end
+  elseif d.key == "retrospection" and snd.empowerready and lower(snd.empowertype) ~= "root" then
+    before[#before+1] = "AFFIRM ROOT"
+  elseif d.key == "resile" and snd.empowerready and lower(snd.empowertype) ~= "branch" then
+    before[#before+1] = "AFFIRM BRANCH"
+  end
+
+  if snd.toggles.affcalling and d.key:find("^foment_") and d.group then
+    -- Existing Sunder team calls are optional; avoid leaking the hidden attack in a duel.
+    local a = c.groups[d.group].first
+    if a then before[#before+1] = "wt Afflicting " .. snd.target .. ": " .. a end
+  end
+  before[#before+1] = d.cmd
+  for _, command in ipairs(after) do before[#before+1] = command end
+  return table.concat(before, snd.sep)
+end
+
+-- Confirm only first-person ability messages. Attempt timers prevent command spam
+-- if a defense, lack of lotus, wrong revelation, or another condition blocks an attack.
+local function confirm(key, target)
+  if not active() or snd.illusion_found or (target and not targetIs(target)) then return end
+  local s = state()
+  local p = s.pending
+  local t = now()
+  s.last[key] = t
+  if key == "bestow" and p and p.key == "bestow" and t - p.time &lt; 5 then
+    s.ownOne, s.cycleNext, s.cycleTime = true, nil, nil
+    s.seenMutagen = true
+    s.lastCycleAff, s.lastCycleEvent = nil, -math.huge
+    s.suppressCycleUntil = 0
+    s.last.edify = nil
+    s.edifyPendingUntil = 0
+  elseif key == "edify" then
+    -- The exact normal pulse lines continue even while Edify is pending.
+    -- The distinct success/failure lines handle the all-at-once reapplication.
+    s.edifyPendingUntil = t + 9
+    s.edifyFoster = s.foster
+  end
+  if p and p.key == key and not p.ack then
+    p.ack = true
+    if key == "sonder" or key == "histrionics" or key == "patterns" then
+      s.supportRun = s.supportRun + 1
+      s.directSinceSupport = 0
+      if key == "patterns" then s.directSincePattern = 0 end
+    elseif key == "turmoil" or key:find("^foment_") or key:find("^etch_") then
+      s.supportRun = 0
+      s.directSinceSupport = s.directSinceSupport + 1
+      s.directSincePattern = s.directSincePattern + 1
+    end
+    if p.group and key:find("^foment_") then
+      s.emotionAttempts = s.emotionAttempts + 1
+      if s.lastFoment == p.group then
+        s.repeatFoment = (s.repeatFoment or 0) + 1
+      else
+        s.lastFoment, s.repeatFoment = p.group, 1
+      end
+    end
+  end
+end
+
+local function register(regex, func)
+  local id = tempRegexTrigger(regex, func)
+  V.triggers[#V.triggers+1] = id
+end
+
+-- Scope the hidden Emanation fix to V3's confirmed matching Foment.
+-- Other players, other aliases, and visible abilities keep the original handlers.
+local cultivation = snd.all_class_attacks and snd.all_class_attacks.Cultivation
+if cultivation and type(cultivation.Emanation) == "function" then
+  V.originalEmanation = cultivation.Emanation
+  V.emanationWrapper = function(target, hidden)
+    local s = V.state
+    local p = s and s.pending
+    if active() and targetIs(target) and snd.hitting == "You" and hidden
+        and p and p.group and p.key == "foment_" .. p.group
+        and s.target == lower(target) and s.affTable == snd.target_has
+        and now() - p.time &lt; 5 then
+      if not p.hiddenApplied then
+        p.hiddenApplied = true
+        for _, a in ipairs(groups[p.group]) do
+          if not has(a) then snd.target_got(a); break end
+        end
+      end
+      confirm(p.key, target)
+      return
+    end
+    return V.originalEmanation(target, hidden)
+  end
+  cultivation.Emanation = V.emanationWrapper
+else
+  say("WARNING: Sunder Emanation handler not found; hidden Foment prediction unavailable.")
+end
+
+local abilityKeys = {
+  Recrudescence="patterns", Histrionics="histrionics", Sonder="sonder",
+  Joy="foment_joy", Fear="foment_fear", Disgust="foment_disgust",
+  Anger="anger", Misery="misery", Sadness="sadness",
+  Turmoil="turmoil", Transcend="transcend", Retrospection="retrospection",
+  Resile="resile", Bestow="bestow", Distress="distress", Edify="edify",
+  Subtlety="subtlety", Aplomb="aplomb", Poise="poise",
+}
+register([[^You use (?:Cultivation|Enlightenment|Voidgazing) (\w+) on (\w+)\.$]], function()
+  local key, target = abilityKeys[matches[2]], matches[3]
+  if key then confirm(key, target) end
+end)
+register([[^You use (?:Cultivation|Enlightenment|Voidgazing) (\w+) \(([^)]+)\) on (\w+)\.$]], function()
+  local skill, detail, target = matches[2], lower(matches[3]), matches[4]
+  if skill == "Etch" and groups[detail] then
+    confirm("etch_"..detail, target)
+  elseif skill == "Emanation" and detail == "hidden" then
+    -- The class wrapper above awards the inferred affliction on the same event.
+    -- Acknowledge even if trigger order differs; it does not award it twice.
+    local p = V.state and V.state.pending
+    if p and p.key:find("^foment_") then confirm(p.key, target) end
+  else
+    local key = abilityKeys[skill]
+    if key then confirm(key, target) end
+  end
+end)
+register([[^You use (?:Cultivation|Enlightenment|Voidgazing) (\w+)\.$]], function()
+  local key = abilityKeys[matches[2]]
+  if key and (key == "subtlety" or key == "aplomb" or key == "poise" or key == "retrospection"
+      or key == "transcend") then confirm(key) end
+end)
+local function confirmFoster(emotion)
+  if active() and not snd.illusion_found then
+    local st = state()
+    local mood = lower(emotion)
+    if st.foster ~= mood then st.fosterSince = now() end
+    st.foster = mood
+    st.last.foster = now()
+    -- Existing Sunder trigger uses a single-word object. The lotus description
+    -- is multiword, so update from this actual confirmation while V3 is active.
+    snd.my_impress = emotion
+    if cfg.debug then say("Foster confirmed: " .. emotion) end
+  end
+end
+register([[^You channel your psyche through .+ and foster (\w+) within it\.$]], function()
+  confirmFoster(matches[2])
+end)
+register([[^You have already fostered (\w+) within your bud\.$]], function()
+  confirmFoster(matches[2])
+end)
+
+-- Confirm the actual lotus proc (not the activation). Guilt/Wistful already
+-- have Sunder triggers; this is idempotent and records their proc for dwell.
+-- Dread was missed in the V2 log. Spite uses the same observed message
+-- family; its exact wording still needs confirmation with a forced dummy diagnosis
+-- or a natural diagnosis by a real opponent.
+local fosterAff = {dread="delirium", spite="hypochondria", guilt="vomiting", wistful="paresis"}
+register([[^(\w+)'s mind absorbs the (Dread|Spite|Guilt|Wistful) emanating from a luminous lotus bud\.$]], function()
+  if not active() or snd.illusion_found or not targetIs(matches[2]) then return end
+  local st, mood = state(), lower(matches[3])
+  local aff = fosterAff[mood]
+  if not aff then return end
+  if not has(aff) then snd.target_got(aff) end
+  st.fosterProcs[mood] = now()
+  if cfg.debug then
+    say("Foster proc: " .. mood .. " -&gt; " .. aff .. (has(aff) and " (tracked)" or " (Sunder rejected tracking)"))
+  end
+end)
+
+-- Observe only existing exact symptom lines. Do not add an affliction here:
+-- original Sunder triggers already do that. Duplicate symptom text is ignored.
+local function observePulse(a, target)
+  if not active() or snd.illusion_found or not targetIs(target) then return end
+  local s, t = state(), now()
+  if not s.ownOne then return end
+  if s.lastCycleAff == a and t - s.lastCycleEvent &lt; 0.5 then return end
+  local i
+  for j, value in ipairs(cfg.cycle) do if value == a then i = j; break end end
+  if not i then return end
+  -- These are the exact revelation onset lines, not periodic symptoms.
+  -- Re-anchor even if our previous prediction was wrong or a tick was missed.
+  s.lastCycleAff, s.lastCycleEvent = a, t
+  s.cycleNext, s.cycleTime = i % #cfg.cycle + 1, t
+  if cfg.debug then say("Revelation observed " .. a .. "; forecast next " .. cfg.cycle[s.cycleNext]) end
+end
+register([[^Growing unfocused, a perverse addiction settles over (\w+)\.$]],
+  function() observePulse("addiction", matches[2]) end)
+register([[^(\w+) casts \w+ gaze to and fro in search of addictive sedatives and curatives\.$]],
+  function() observePulse("addiction", matches[2]) end)
+register([[^(\w+) slows, energy draining from \w+ as \w+ struggles to move\.$]],
+  function() observePulse("lethargy", matches[2]) end)
+register([[^Skin flushing a deep red, (\w+) looks upon \w+ in disbelief\.$]],
+  function() observePulse("allergies", matches[2]) end)
+register([[^(\w+) slows to a halt as hopeless lethargy grips \w+ limbs\.$]],
+  function() observePulse("lethargy", matches[2]) end)
+register([[^Skin flushing a deep red, (\w+) issues a mournful wail\.$]],
+  function() observePulse("allergies", matches[2]) end)
+local function resolveEdify(target, result)
+  if not active() or not targetIs(target) then return end
+  local st = state()
+  st.edifyPendingUntil, st.edifyFoster = 0, nil
+  if cfg.debug then say("Edify " .. result .. "; preserve natural revelation cycle.") end
+end
+register([[^The edification of eldritch truth within (\w+)'s mind vanishes harmlessly\.$]], function()
+  resolveEdify(matches[2], "failed")
+end)
+register([[^(\w+) issues a scream to tremble the spine of the universe, \w+ mind and body wracked by eldritch truth\.$]], function()
+  resolveEdify(matches[2], "succeeded")
+end)
+register([[^Clarity trickles through your mind like a refreshing stream\.$]], function()
+  if not active() then return end
+  local s, t = state(), now()
+  local elapsed = s.lastInsight and t - s.lastInsight
+  if elapsed and elapsed &gt;= 10 and elapsed &lt;= 25 then
+    s.insightPeriod = s.insightPeriod*0.7 + elapsed*0.3
+  end
+  s.lastInsight = t
+  if cfg.debug then
+    say("Insight recovered" .. (elapsed and string.format(" (%.2fs since previous)", elapsed) or ""))
+  end
+end)
+
+function V.cleanup()
+  for _, id in ipairs(V.triggers) do killTrigger(id) end
+  V.triggers = {}
+  if cultivation and cultivation.Emanation == V.emanationWrapper then
+    cultivation.Emanation = V.originalEmanation
+  end
+end
+
+function V.attack()
+  if not active() or not snd.target or snd.target == "" or snd.target == "none"
+      or snd.target_gone or not snd.target_has or not snd.waiting then return end
+  local vitals = gmcp and gmcp.Char and gmcp.Char.Vitals
+  if not vitals then return end
+  -- Intentionally send only when actually ready: protects decisive Transcend and
+  -- hidden-attack identity from stale or overwritten queued attacks.
+  if not ready(vitals.equilibrium) or not ready(vitals.balance) or snd.waiting.queue then return end
+  local s, t = state(), now()
+  if t - s.lastSent &lt; cfg.retry then return end
+  local c = snapshot(vitals)
+  local d = selectAttack(s, c, t)
+  if not d or not d.cmd or d.cmd == "" then return end
+  local route = decorate(d, s, c, t)
+  s.lastSent = t
+  s.attempts[d.key] = t
+  if d.foster then
+    s.attempts.foster = t
+    if cfg.debug then say("Foster requested: " .. d.foster .. " | " .. tostring(d.fosterReason)) end
+  end
+  if d.subtlety then s.attempts.subtlety = t end
+  if d.aplomb then s.attempts.aplomb = t end
+  if d.poise then s.attempts.poise = t end
+  if d.key == "transcend" then s.blockedTranscend = {signature=c.signature, time=t} end
+  s.pending = {key=d.key, group=d.group, time=t}
+  if cfg.debug then
+    local g = c.groups
+    local forecast = s.cycleNext and cfg.cycle[s.cycleNext] or "?"
+    local age = s.cycleTime and string.format("%.1fs", t-s.cycleTime) or "?"
+    say(string.format("%s | P:%d M:%d I:%s Rev:%s next:%s/%s | J:%d F:%d D:%d Etch:%d Direct:%d/%d S:%s H:%s Del:%s Hyp:%s Foster:%s | %s",
+      d.key, c.phys, c.ment, tostring(c.insight or "?"), c.own and "own" or "-",
+      forecast, age, g.joy.n, g.fear.n, g.disgust.n, c.seals, s.directSinceSupport, s.directSincePattern,
+      c.set.sonder and "+" or "-", c.set.matrix and "+" or "-",
+      c.set.delirium and "+" or "-", c.set.hypochondria and "+" or "-", tostring(s.foster or "?"), d.reason))
+    say("SEND: " .. route)
+  end
+  -- Retain Sunder's defensive wrapper, queue conventions and affliction tracker.
+  snd.last_attack = route
+  snd.attack(route)
+  snd.waiting.queue = true
+  tempTimer(snd.delay(), function() snd.waiting.queue = false end)
+end
+
+-- Expose a small read-only decision surface for local mocked tests / inspection.
+V.snapshot, V.selectAttack, V.decorate, V.chooseFoster = snapshot, selectAttack, decorate, chooseFoster
+
+snd.attack_function = V.attack
+snd.starting_attack()
+say("Active: affliction-first adaptive Transcend / three-etch Sadness. Target: " .. tostring(snd.target))
+V.attack()
+
+</script>
+								<command></command>
+								<packageName></packageName>
+								<regex>^vskll3$</regex>
+							</Alias>
 						</AliasGroup>
 					</AliasGroup>
 					<AliasGroup isActive="yes" isFolder="yes">
